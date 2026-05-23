@@ -9,9 +9,10 @@ import rateLimit from 'express-rate-limit';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const POSTS_DIR = path.join(__dirname, 'posts');
-const IMAGES_DIR = path.join(__dirname, 'public', 'images');
+const PUBLIC_DIR = path.join(__dirname, 'public');
 const BLOG_USERNAME = process.env.BLOG_USERNAME || '';
 const BLOG_PASSWORD = process.env.BLOG_PASSWORD || '';
+const BLOG_THEME = (process.env.BLOG_THEME || 'default').replace(/[^a-z0-9-]/gi, '');
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || '';
 const GITHUB_REPO = process.env.GITHUB_REPO || '';
 const GITHUB_BRANCH = process.env.GITHUB_BRANCH || 'main';
@@ -72,6 +73,7 @@ function layout(title, body) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(title)}</title>
+<link rel="stylesheet" href="/themes/${BLOG_THEME}.css">
 </head>
 <body>
 <header><a href="/">james-mai-can-cook</a></header>
@@ -120,7 +122,9 @@ export const app = express();
 // Trust Vercel's edge proxy so req.ip reflects the real client IP for rate limiting.
 app.set('trust proxy', 1);
 
-app.use('/images', express.static(IMAGES_DIR, { fallthrough: true }));
+// Serves /images/*, /themes/*, and anything else under public/ in local dev.
+// On Vercel, public/ is served by the platform before requests reach the function.
+app.use(express.static(PUBLIC_DIR, { fallthrough: true }));
 
 app.get('/', async (_req, res, next) => {
   try {

@@ -39,6 +39,39 @@ Content goes here.
 
 Images go in `public/images/` and are referenced as `/images/foo.png`.
 
+## Themes
+
+The active theme is one CSS file under `public/themes/`. The layout embeds it as:
+
+```html
+<link rel="stylesheet" href="/themes/<BLOG_THEME>.css">
+```
+
+**Switching themes** (monthly rotation, no code changes):
+
+1. Drop a new CSS file at `public/themes/<name>.css`. Ask Claude to design it, or hand-write it — anything that's valid CSS works.
+2. Set `BLOG_THEME=<name>` in `.env` (local) or Vercel **Settings → Environment Variables** (production).
+3. Redeploy on Vercel (or restart `npm start` locally).
+
+That's the whole flow. The HTML structure is fixed; the theme owns the visual language. Selectors you can rely on:
+
+| Selector                | What it styles                          |
+|-------------------------|------------------------------------------|
+| `body`                  | Page wrapper, max-width, base font/color |
+| `header`, `header a`    | Site name banner at the top              |
+| `main`                  | Content container                        |
+| `main > ul > li`        | Each entry on the index page             |
+| `main > ul > li small`  | Date next to a post title                |
+| `main > ul > li p`      | Post excerpt on the index                |
+| `article h1`            | Post title                               |
+| `article time`          | Post date below the title                |
+| `article img`           | Inline post images                       |
+| `pre`, `code`, `blockquote`, `h1`–`h3`, `a` | Markdown output |
+
+The provided `default.css` includes a `prefers-color-scheme: dark` block so it adapts to the visitor's OS setting. A custom theme can ignore that and ship a single look.
+
+If `BLOG_THEME` points to a file that doesn't exist, the page still renders — just unstyled. Useful for fallback debugging.
+
 ## Write a post via cURL (no git push)
 
 The endpoint uses HTTP Basic Auth (`BLOG_USERNAME` / `BLOG_PASSWORD` from `.env`) and is rate-limited to 30 requests per 15 minutes per IP.
@@ -84,6 +117,7 @@ Posts created via cURL are written as `posts/<slug>.md` — same as posts you co
 2. Set environment variables in **Settings → Environment Variables**:
    - `BLOG_USERNAME` — pick a username (any string).
    - `BLOG_PASSWORD` — long random string. Required to enable `POST /api/posts`.
+   - `BLOG_THEME` — name of a file under `public/themes/` (without the `.css`). Defaults to `default`.
    - `GITHUB_TOKEN` — fine-grained PAT with **Contents: Read and write** on this repo.
    - `GITHUB_REPO` — `haims-3607/james-mai-can-cook`.
    - `GITHUB_BRANCH` — `main` (or whichever branch Vercel deploys from).
@@ -169,6 +203,17 @@ curl -X POST https://<your-domain>/api/posts \
 ### If you're rate-limited
 
 Response will be `429 Too Many Requests` with `Retry-After` and `RateLimit-*` headers. Wait the window out (15 min), or — if you locked yourself out and need access now — change `BLOG_PASSWORD` in Vercel and redeploy (new instance, fresh counter).
+
+### Switch themes (monthly cadence)
+
+1. Add a CSS file at `public/themes/<new-name>.css` — write it yourself, or paste in what Claude generates.
+2. Commit and push (Vercel auto-deploys, so the file lands first).
+3. In Vercel **Settings → Environment Variables**, edit `BLOG_THEME` to `<new-name>` and save.
+4. Redeploy from the **Deployments** tab so the function picks up the new env var.
+
+Locally: `git pull && BLOG_THEME=<new-name> npm start`.
+
+To preview a theme without changing the active one, set `BLOG_THEME=<new-name>` for a single `npm start` session — production stays untouched until you flip the env var on Vercel.
 
 ### Rotate the blog password
 
