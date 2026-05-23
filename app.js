@@ -17,6 +17,7 @@ const BLOG_TITLE = process.env.BLOG_TITLE || 'james-mai-can-cook';
 const BLOG_DESCRIPTION = process.env.BLOG_DESCRIPTION || 'James is exploring his mind.';
 const BLOG_AUTHOR = process.env.BLOG_AUTHOR || 'James Mai';
 const BLOG_SITE_URL = (process.env.BLOG_SITE_URL || '').replace(/\/$/, '');
+const ON_VERCEL = !!process.env.VERCEL;
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || '';
 const GITHUB_REPO = process.env.GITHUB_REPO || '';
 const GITHUB_BRANCH = process.env.GITHUB_BRANCH || 'main';
@@ -134,6 +135,8 @@ function layout({ title, description, canonical, ogType = 'website', publishedTi
     `<meta name="twitter:title" content="${escapeHtml(title)}">`,
     `<meta name="twitter:description" content="${escapeHtml(desc)}">`,
     jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>` : '',
+    ON_VERCEL ? '<script>window.si=window.si||function(){(window.siq=window.siq||[]).push(arguments)};</script>' : '',
+    ON_VERCEL ? '<script defer src="/_vercel/speed-insights/script.js"></script>' : '',
     '</head>',
     '<body>',
     `<header><a href="/">${escapeHtml(BLOG_TITLE)}</a></header>`,
