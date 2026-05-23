@@ -1,5 +1,5 @@
 ---
-title: "NHÁP - KỸ THUẬT: Viết nhật ký >>> Trưởng Thành nhanh + Học nhớ lâu."
+title: "Viết nhật ký: Trưởng Thành nhanh + Học nhớ lâu."
 date: 2019-06-16
 excerpt: "Bài này mình chưa viết xong, mà public để tiện share cho bạn bè xem. Mọi người thông cảm nhé.  Dịch thô lần 1. Đã xong.  Edit lần 1...."
 category: "Truyền cảm hứng"
