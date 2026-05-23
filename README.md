@@ -7,7 +7,10 @@ James is exploring his mind. Markdown in, HTML out.
 ```
 posts/            *.md files, one per post (frontmatter optional)
 public/images/    images referenced from posts as /images/<file>
-server.js         Express app: list, render, accept new posts
+app.js            Express app (routes, rendering, POST handler)
+server.js         local dev entry: app.listen()
+api/index.js      Vercel serverless entry: exports the Express app
+vercel.json       Vercel routing + posts/ bundling
 ```
 
 ## Run
@@ -70,4 +73,32 @@ Slug resolution order: `X-Slug` header → frontmatter `slug` → JSON `slug` �
 
 Existing slugs return `409`. Add `?overwrite=1` to replace.
 
-Posts created via cURL are written as `posts/<slug>.md` — same as posts you commit. Pull them into git when you want to keep them.
+Posts created via cURL are written as `posts/<slug>.md` — same as posts you commit. Behavior depends on environment:
+
+- **Local dev**: writes to the local `posts/` directory immediately.
+- **Vercel (when `GITHUB_TOKEN` + `GITHUB_REPO` are set)**: commits `posts/<slug>.md` to the repo via the GitHub Contents API. Vercel auto-rebuilds and the post is live in ~30s. The commit is permanent in git history.
+
+## Deploy to Vercel
+
+1. Import this repo in Vercel. It auto-detects the function under `api/`; no build command needed.
+2. Set environment variables in **Settings → Environment Variables**:
+   - `BLOG_API_TOKEN` — long random string. Required to enable `POST /api/posts`.
+   - `GITHUB_TOKEN` — fine-grained PAT with **Contents: Read and write** on this repo.
+   - `GITHUB_REPO` — `haims-3607/james-mai-can-cook`.
+   - `GITHUB_BRANCH` — `main` (or whichever branch Vercel deploys from).
+3. Deploy. cURL against the deployment URL:
+
+```bash
+curl -X POST https://<your-vercel-domain>/api/posts \
+  -H "Authorization: Bearer $BLOG_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"slug":"from-the-road","title":"From the road","content":"Posting from a plane."}'
+```
+
+The response includes the commit SHA. Wait ~30s for Vercel to rebuild, then visit `/posts/from-the-road`.
+
+### Notes
+
+- Images go in `public/images/`. Vercel serves `public/` as static assets automatically — no extra config.
+- The function's filesystem is read-only on Vercel, so the GitHub commit path is required for posting. Local dev still uses the filesystem when `GITHUB_TOKEN`/`GITHUB_REPO` aren't set.
+- New posts only appear after Vercel's rebuild lands. There's no in-memory store.
