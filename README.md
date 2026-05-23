@@ -72,6 +72,30 @@ The provided `default.css` includes a `prefers-color-scheme: dark` block so it a
 
 If `BLOG_THEME` points to a file that doesn't exist, the page still renders — just unstyled. Useful for fallback debugging.
 
+## SEO
+
+Every page ships with the metadata search engines and social cards actually look at — wired into the same layout, no per-post boilerplate:
+
+- `<title>`, `<meta name="description">`, `<meta name="author">`, `<link rel="canonical">`.
+- Open Graph (`og:title`, `og:description`, `og:type`, `og:url`, `og:site_name`) and Twitter Card (`twitter:card`, etc.) — link previews work everywhere.
+- Per-post `article:published_time` + `article:author`.
+- JSON-LD: `WebSite` schema on the index, `BlogPosting` schema on each post. Eligible for Google rich results.
+- `<link rel="alternate" type="application/rss+xml">` so feed readers find the feed.
+
+Routes:
+
+| Route          | What it does                                                   |
+|----------------|----------------------------------------------------------------|
+| `/sitemap.xml` | Generated from `posts/`. Every post + the index, with `lastmod`. |
+| `/robots.txt`  | Allows `/`, disallows `/api/`, points to the sitemap.         |
+| `/feed.xml`    | RSS 2.0 with the 20 most recent posts and full HTML content.   |
+
+**Descriptions** come from frontmatter `excerpt` when present, otherwise the first paragraph is auto-extracted (markdown stripped, truncated to ~160 chars).
+
+**Canonical URLs**: set `BLOG_SITE_URL=https://blog.example.com` in env once you have a custom domain — that's the URL embedded in canonical/OG/sitemap/RSS. Without it, the site falls back to `https://${VERCEL_URL}` on Vercel, or the request host locally — usable but not ideal for production (preview deployments would otherwise compete with production in search results).
+
+Other SEO env vars: `BLOG_TITLE`, `BLOG_DESCRIPTION`, `BLOG_AUTHOR` (defaults shown in `.env.example`).
+
 ## Write a post via cURL (no git push)
 
 The endpoint uses HTTP Basic Auth (`BLOG_USERNAME` / `BLOG_PASSWORD` from `.env`) and is rate-limited to 30 requests per 15 minutes per IP.
@@ -118,6 +142,8 @@ Posts created via cURL are written as `posts/<slug>.md` — same as posts you co
    - `BLOG_USERNAME` — pick a username (any string).
    - `BLOG_PASSWORD` — long random string. Required to enable `POST /api/posts`.
    - `BLOG_THEME` — name of a file under `public/themes/` (without the `.css`). Defaults to `default`.
+   - `BLOG_SITE_URL` — canonical site URL, e.g. `https://blog.example.com`. Needed for correct SEO/canonical/sitemap URLs once you have a custom domain.
+   - `BLOG_TITLE`, `BLOG_DESCRIPTION`, `BLOG_AUTHOR` — site-level metadata (optional; sensible defaults).
    - `GITHUB_TOKEN` — fine-grained PAT with **Contents: Read and write** on this repo.
    - `GITHUB_REPO` — `haims-3607/james-mai-can-cook`.
    - `GITHUB_BRANCH` — `main` (or whichever branch Vercel deploys from).
@@ -203,6 +229,19 @@ curl -X POST https://<your-domain>/api/posts \
 ### If you're rate-limited
 
 Response will be `429 Too Many Requests` with `Retry-After` and `RateLimit-*` headers. Wait the window out (15 min), or — if you locked yourself out and need access now — change `BLOG_PASSWORD` in Vercel and redeploy (new instance, fresh counter).
+
+### Submit the sitemap to search engines
+
+Once `BLOG_SITE_URL` is set and a deploy is live:
+
+- **Google**: <https://search.google.com/search-console>. Add your domain as a property (DNS or HTML-file verification), then **Sitemaps** → submit `https://<your-domain>/sitemap.xml`.
+- **Bing**: <https://www.bing.com/webmasters>. Same pattern. (Can also import directly from Google Search Console.)
+- Verify a page renders correctly with the social/SEO meta:
+  - OG/Twitter preview: <https://www.opengraph.xyz/> or paste a URL into Slack/Twitter directly.
+  - JSON-LD validity: <https://search.google.com/test/rich-results>.
+  - General SEO health: open Chrome DevTools → **Lighthouse** → run an SEO audit.
+
+Crawling lag: after the first sitemap submit, Google usually indexes within a few days. New posts: the sitemap updates automatically (next deploy after the GitHub commit), so Google will pick them up on its next crawl — no resubmission needed.
 
 ### Switch themes (monthly cadence)
 
