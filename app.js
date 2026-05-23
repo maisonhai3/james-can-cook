@@ -1,14 +1,17 @@
 import express from 'express';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import matter from 'gray-matter';
 import { marked } from 'marked';
+import rateLimit from 'express-rate-limit';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const POSTS_DIR = path.join(__dirname, 'posts');
 const IMAGES_DIR = path.join(__dirname, 'public', 'images');
-const API_TOKEN = process.env.BLOG_API_TOKEN || '';
+const BLOG_USERNAME = process.env.BLOG_USERNAME || '';
+const BLOG_PASSWORD = process.env.BLOG_PASSWORD || '';
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || '';
 const GITHUB_REPO = process.env.GITHUB_REPO || '';
 const GITHUB_BRANCH = process.env.GITHUB_BRANCH || 'main';
@@ -114,6 +117,9 @@ async function commitToGitHub({ slug, body, overwrite }) {
 
 export const app = express();
 
+// Trust Vercel's edge proxy so req.ip reflects the real client IP for rate limiting.
+app.set('trust proxy', 1);
+
 app.use('/images', express.static(IMAGES_DIR, { fallthrough: true }));
 
 app.get('/', async (_req, res, next) => {
@@ -160,21 +166,59 @@ ${post.html}
   }
 });
 
-function requireToken(req, res, next) {
-  if (!API_TOKEN) {
-    return res.status(503).json({ error: 'BLOG_API_TOKEN not configured on server' });
+function timingSafeEqualStr(a, b) {
+  const A = Buffer.from(a, 'utf8');
+  const B = Buffer.from(b, 'utf8');
+  if (A.length !== B.length) {
+    // Still run a comparison against a same-length buffer to keep timing flat.
+    crypto.timingSafeEqual(A, A);
+    return false;
+  }
+  return crypto.timingSafeEqual(A, B);
+}
+
+function requireBasicAuth(req, res, next) {
+  if (!BLOG_USERNAME || !BLOG_PASSWORD) {
+    return res.status(503).json({ error: 'Basic auth not configured (BLOG_USERNAME/BLOG_PASSWORD)' });
   }
   const header = req.get('authorization') || '';
-  const token = header.replace(/^Bearer\s+/i, '');
-  if (token !== API_TOKEN) {
+  const match = /^Basic\s+(\S+)$/i.exec(header);
+  const unauthorized = () => {
+    res.set('WWW-Authenticate', 'Basic realm="james-mai-can-cook", charset="UTF-8"');
     return res.status(401).json({ error: 'Unauthorized' });
+  };
+  if (!match) return unauthorized();
+  let decoded;
+  try {
+    decoded = Buffer.from(match[1], 'base64').toString('utf8');
+  } catch {
+    return unauthorized();
   }
+  const idx = decoded.indexOf(':');
+  if (idx === -1) return unauthorized();
+  const user = decoded.slice(0, idx);
+  const pass = decoded.slice(idx + 1);
+  const userOk = timingSafeEqualStr(user, BLOG_USERNAME);
+  const passOk = timingSafeEqualStr(pass, BLOG_PASSWORD);
+  if (!(userOk && passOk)) return unauthorized();
   next();
 }
 
+// Rate limit POST /api/posts. Runs before auth so failed credential attempts
+// count toward the limit. In-memory store: on Vercel, each function instance
+// keeps its own counter — acceptable for a personal blog, not for high-volume APIs.
+const postLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Try again later.' },
+});
+
 app.post(
   '/api/posts',
-  requireToken,
+  postLimiter,
+  requireBasicAuth,
   express.text({ type: ['text/*', 'application/octet-stream'], limit: '5mb' }),
   express.json({ limit: '5mb' }),
   async (req, res, next) => {
