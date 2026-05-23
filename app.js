@@ -141,7 +141,6 @@ function tocHtml(posts, activeSlug) {
     <div class="toc-eyebrow">Mục lục</div>
     <div class="toc-sub">${count} bài đã viết</div>
     <ol class="toc-list">${items}</ol>
-    <div class="toc-hint">Rời chuột — tự ẩn</div>
   </aside>
 </div>`;
 }
@@ -188,8 +187,6 @@ const CHROME_CSS = `
 .toc-list li.active a::before{color:var(--accent,#2A57C9)}
 .toc-list li.active .toc-item-title{color:var(--ink,inherit);font-style:italic;font-family:var(--font-display,ui-serif,serif);font-size:16px}
 .toc-list li.active{background:linear-gradient(90deg,var(--accent-soft,rgba(42,87,201,0.10)),transparent 80%);margin-inline:-22px;padding-inline:22px}
-.toc-hint{font-family:'Geist Mono',ui-monospace,monospace;font-size:9.5px;letter-spacing:0.10em;text-transform:uppercase;color:var(--ink-4,#948c7e);text-align:right;margin-top:2px}
-.toc-hint::before{content:"Rời chuột — tự ẩn"}
 @media (max-width: 900px){#toc{width:auto;right:auto}#toc .toc-panel{left:12px;width:min(300px,calc(100vw - 24px))}}
 `.trim();
 
