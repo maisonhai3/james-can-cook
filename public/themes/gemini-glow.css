@@ -1,0 +1,601 @@
+/* =============================================================
+   gemini-glow.css — james-mai-can-cook
+   --------------------------------------------------------------
+   A soft, glowing personal-blog theme inspired by Gemini's
+   2025 redesign. Editorial serif body, geometric sans headings,
+   centered masthead with a multi-hue radial glow.
+
+   Drop into:  public/themes/gemini-glow.css
+   Activate:   BLOG_THEME=gemini-glow (env var, then redeploy)
+
+   ---------- Optional: manual light/dark toggle -----------------
+   The theme reads `html[data-theme="dark"]` / `="light"`, and
+   falls back to `prefers-color-scheme` if no attribute is set.
+   To wire a button, append this to your <head> in app.js layout():
+
+     <script>
+       (() => {
+         const k = 'jmcc-theme';
+         const set = (t) => {
+           document.documentElement.dataset.theme = t;
+           localStorage.setItem(k, t);
+         };
+         const saved = localStorage.getItem(k);
+         if (saved) document.documentElement.dataset.theme = saved;
+         window.toggleTheme = () => {
+           const cur = document.documentElement.dataset.theme
+             || (matchMedia('(prefers-color-scheme: dark)').matches
+                  ? 'dark' : 'light');
+           set(cur === 'dark' ? 'light' : 'dark');
+         };
+       })();
+     </script>
+
+   …then add a button somewhere that calls `toggleTheme()`.
+   ============================================================= */
+
+@import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400;1,6..72,500&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap');
+
+/* ---------- tokens: light (default) ---------- */
+:root {
+  /* paper + ink */
+  --paper:        #FBFAF7;
+  --paper-soft:   #FFFFFF;
+  --ink:          #15130F;
+  --ink-2:        #3a352d;
+  --ink-3:        #6a6358;
+  --ink-4:        #948c7e;
+  --line:         rgba(21, 19, 15, 0.10);
+  --line-strong:  rgba(21, 19, 15, 0.22);
+
+  /* glow palette (multi-hue, Gemini-style) */
+  --glow-a:       rgba(120, 165, 255, 0.55);   /* primary blue */
+  --glow-b:       rgba(255, 190, 200, 0.42);   /* peach edge */
+  --glow-c:       rgba(180, 220, 255, 0.48);   /* sky bottom-left */
+  --glow-d:       rgba(255, 225, 165, 0.30);   /* warm bottom-right */
+  --glow-blur:    0px;                          /* extra softness if needed */
+
+  /* accents */
+  --accent:       #2A57C9;        /* link blue, deep but warm */
+  --accent-deep:  #1d3f99;
+  --accent-soft:  rgba(42, 87, 201, 0.10);
+  --vn-red:       #DA251D;        /* a thread back to the DS — sparingly */
+
+  /* type */
+  --font-display: 'Newsreader', ui-serif, Georgia, 'Times New Roman', serif;
+  --font-body:    'Newsreader', ui-serif, Georgia, serif;
+  --font-ui:      'Geist', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono:    'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* scale + rhythm */
+  --col-max:      72rem;       /* 1152px — generous for grid */
+  --content-max:  42rem;       /* 672px — comfortable reading width */
+  --gutter:       clamp(20px, 4vw, 40px);
+  --r-xs: 4px; --r-sm: 6px; --r-md: 10px; --r-lg: 16px; --r-pill: 999px;
+
+  /* motion */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 160ms;
+  --dur-med:  280ms;
+
+  color-scheme: light;
+}
+
+/* ---------- tokens: dark ---------- */
+:root[data-theme="dark"] {
+  --paper:        #0c0d10;
+  --paper-soft:   #131418;
+  --ink:          #ECEAE3;
+  --ink-2:        #c8c4b9;
+  --ink-3:        #908a7e;
+  --ink-4:        #5a5448;
+  --line:         rgba(236, 234, 227, 0.10);
+  --line-strong:  rgba(236, 234, 227, 0.22);
+
+  --glow-a:       rgba(70, 120, 230, 0.40);
+  --glow-b:       rgba(190, 80, 140, 0.22);
+  --glow-c:       rgba(60, 130, 220, 0.30);
+  --glow-d:       rgba(220, 160, 80, 0.14);
+
+  --accent:       #8FB0FF;
+  --accent-deep:  #b9caff;
+  --accent-soft:  rgba(143, 176, 255, 0.14);
+
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper:        #0c0d10;
+    --paper-soft:   #131418;
+    --ink:          #ECEAE3;
+    --ink-2:        #c8c4b9;
+    --ink-3:        #908a7e;
+    --ink-4:        #5a5448;
+    --line:         rgba(236, 234, 227, 0.10);
+    --line-strong:  rgba(236, 234, 227, 0.22);
+    --glow-a:       rgba(70, 120, 230, 0.40);
+    --glow-b:       rgba(190, 80, 140, 0.22);
+    --glow-c:       rgba(60, 130, 220, 0.30);
+    --glow-d:       rgba(220, 160, 80, 0.14);
+    --accent:       #8FB0FF;
+    --accent-deep:  #b9caff;
+    --accent-soft:  rgba(143, 176, 255, 0.14);
+    color-scheme: dark;
+  }
+}
+
+/* =================================================================
+   base
+   ================================================================= */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  background: var(--paper);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.7;
+  margin: 0;
+  min-height: 100vh;
+  padding: 0;
+  max-width: none;
+  overflow-x: hidden;
+}
+
+/* the glow lives on the body, behind everything. fixed so it stays put as you scroll. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: -10vmax;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 70vmax 55vmax at 50% 22%, var(--glow-a), transparent 60%),
+    radial-gradient(ellipse 50vmax 45vmax at 88% 78%, var(--glow-b), transparent 65%),
+    radial-gradient(ellipse 55vmax 50vmax at 8% 72%, var(--glow-c), transparent 65%),
+    radial-gradient(ellipse 40vmax 35vmax at 70% 12%, var(--glow-d), transparent 70%);
+  filter: blur(var(--glow-blur));
+}
+
+/* subtle film-grain so the glow doesn't band on cheap displays */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.035;
+  mix-blend-mode: multiply;
+  background-image:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/></svg>");
+}
+
+:root[data-theme="dark"] body::after,
+:root:not([data-theme="light"]) body::after {
+  opacity: 0.06;
+  mix-blend-mode: screen;
+}
+
+/* =================================================================
+   header — small persistent masthead, name as a logo
+   ================================================================= */
+
+header {
+  position: relative;
+  z-index: 2;
+  padding: 28px var(--gutter) 0;
+  max-width: var(--col-max);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+header::after {
+  /* a small flag-red dot above the name like an editorial stamp */
+  content: "";
+  position: absolute;
+  left: var(--gutter);
+  top: 22px;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--vn-red);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--vn-red) 18%, transparent);
+  opacity: 0.85;
+}
+
+header a {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  text-decoration: none;
+  padding-left: 18px;   /* clear the red dot */
+  transition: color var(--dur-fast) var(--ease);
+}
+header a:hover { color: var(--ink); }
+
+/* =================================================================
+   main
+   ================================================================= */
+
+main {
+  position: relative;
+  z-index: 1;
+  max-width: var(--col-max);
+  margin: 0 auto;
+  padding: 0 var(--gutter) 96px;
+}
+
+/* index page only has main > h1 — we repurpose it as the editorial section label */
+main > h1 {
+  /* hide the literal "Posts" text — keep the node for a11y / structure */
+  font: 0/0 a !important;
+  color: transparent;
+  margin: 0;
+  padding: 0;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: clamp(48px, 12vw, 140px) 16px clamp(40px, 6vw, 72px);
+}
+
+main > h1::before {
+  content: "Lối vào đầu James";
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(56px, 9vw, 112px);
+  line-height: 0.98;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  margin: 0;
+  font-variation-settings: "opsz" 72;
+}
+
+main > h1::after {
+  content: "Ý tưởng của bạn ở đâu, tôi mang engineering tới đó.";
+  display: block;
+  font: 400 17px/1.55 var(--font-body);
+  font-style: italic;
+  color: var(--ink-3);
+  margin-top: 18px;
+  max-width: 38rem;
+  letter-spacing: 0;
+}
+
+/* =================================================================
+   index post list — styled as a 2-column editorial grid
+   ================================================================= */
+
+main > ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 1px;                                  /* hairlines between cards */
+  background: var(--line);                   /* gap shows through as a rule */
+  border-block: 1px solid var(--line);
+}
+
+main > ul > li {
+  position: relative;
+  background: var(--paper);
+  padding: 28px 28px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition:
+    background var(--dur-med) var(--ease),
+    transform  var(--dur-med) var(--ease);
+}
+
+/* glow ring on hover — implemented as a soft inner-shadow gradient */
+main > ul > li::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 0%, var(--accent-soft), transparent 70%);
+  opacity: 0;
+  transition: opacity var(--dur-med) var(--ease);
+}
+
+main > ul > li:hover {
+  background: var(--paper-soft);
+}
+
+main > ul > li:hover::before { opacity: 1; }
+
+/* the "→" invitation arrow on each card */
+main > ul > li::after {
+  content: "→";
+  position: absolute;
+  right: 28px;
+  bottom: 28px;
+  font-family: var(--font-ui);
+  font-size: 18px;
+  color: var(--ink-4);
+  transition:
+    transform var(--dur-med) var(--ease),
+    color     var(--dur-fast) var(--ease);
+}
+main > ul > li:hover::after {
+  transform: translateX(6px);
+  color: var(--accent);
+}
+
+main > ul > li > a {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 500;
+  font-size: clamp(22px, 2.2vw, 28px);
+  line-height: 1.2;
+  /* longhand only — shorthand `font:` would drop clamp() */
+  letter-spacing: -0.012em;
+  color: var(--ink);
+  text-decoration: none;
+  margin: 0;
+  font-variation-settings: "opsz" 24;
+  /* expanded click target — covers the whole card */
+}
+
+main > ul > li > a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+main > ul > li:hover > a { color: var(--accent-deep); }
+
+main > ul > li > small {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+  order: -1;   /* date appears ABOVE the title */
+}
+
+main > ul > li > p {
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--ink-3);
+  margin: 0;
+  padding-right: 36px;       /* keep clear of the arrow */
+  /* clamp to 3 lines */
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+main > p {  /* "No posts yet" state */
+  text-align: center;
+  font-style: italic;
+  color: var(--ink-3);
+  padding: 48px 0;
+}
+
+/* =================================================================
+   article — post detail page
+   ================================================================= */
+
+article {
+  max-width: var(--content-max);
+  margin: clamp(40px, 8vw, 96px) auto 0;
+  padding: 0 4px;
+}
+
+article h1 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-style: italic;
+  font-size: clamp(40px, 6vw, 68px);
+  /* longhand — keep clamp() out of `font:` shorthand */
+  line-height: 1.05;
+  letter-spacing: -0.022em;
+  margin: 0 0 18px;
+  color: var(--ink);
+  font-variation-settings: "opsz" 48;
+}
+
+article time {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+  margin: 0 0 48px;
+  position: relative;
+  padding-left: 22px;
+}
+article time::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 50%;
+  width: 14px; height: 1px;
+  background: var(--line-strong);
+}
+
+article h2 {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  margin: 56px 0 16px;
+  color: var(--ink);
+}
+
+article h3 {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 17px;
+  line-height: 1.35;
+  margin: 40px 0 12px;
+  color: var(--ink);
+}
+
+article p {
+  font-family: var(--font-body);
+  font-size: 18px;
+  line-height: 1.75;
+  margin: 0 0 1.25em;
+  color: var(--ink-2);
+  font-variation-settings: "opsz" 16;
+}
+
+article p:first-of-type::first-letter {
+  font-family: var(--font-display);
+  font-size: 3.4em;
+  font-weight: 500;
+  font-style: normal;
+  float: left;
+  line-height: 0.9;
+  margin: 0.08em 0.08em 0 -0.04em;
+  color: var(--ink);
+}
+
+article a {
+  color: var(--accent);
+  text-decoration: none;
+  background-image: linear-gradient(var(--accent), var(--accent));
+  background-repeat: no-repeat;
+  background-size: 100% 1px;
+  background-position: 0 100%;
+  transition: background-size var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+  padding-bottom: 1px;
+}
+article a:hover {
+  color: var(--accent-deep);
+  background-size: 100% 2px;
+}
+
+article ul, article ol {
+  padding-left: 1.4em;
+  margin: 0 0 1.25em;
+}
+article li {
+  font-family: var(--font-body);
+  font-size: 18px;
+  line-height: 1.75;
+  color: var(--ink-2);
+  margin: 0.25em 0;
+}
+
+article img {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  border-radius: var(--r-md);
+  margin: 32px 0;
+  box-shadow: 0 1px 0 var(--line), 0 24px 48px -20px rgba(21,19,15,0.18);
+}
+
+article blockquote {
+  margin: 32px 0;
+  padding: 4px 0 4px 28px;
+  border-left: 2px solid var(--accent);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 22px;
+  line-height: 1.5;
+  color: var(--ink);
+  font-variation-settings: "opsz" 24;
+}
+article blockquote p { font-family: inherit; font-size: inherit; color: inherit; }
+
+article hr {
+  border: none;
+  margin: 56px auto;
+  width: 40px;
+  height: 6px;
+  display: flex;
+  justify-content: center;
+  position: relative;
+}
+article hr::before {
+  content: "· · ·";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--ink-4);
+  letter-spacing: 0.4em;
+  font-size: 14px;
+}
+
+article code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
+  padding: 0.12em 0.42em;
+  border-radius: var(--r-xs);
+  color: var(--ink);
+}
+
+article pre {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1.6;
+  background: color-mix(in oklab, var(--ink) 96%, transparent);
+  color: #ECEAE3;
+  padding: 20px 22px;
+  border-radius: var(--r-md);
+  overflow-x: auto;
+  margin: 28px 0;
+}
+:root[data-theme="dark"] article pre,
+:root:not([data-theme="light"]) article pre {
+  background: rgba(0,0,0,0.4);
+  border: 1px solid var(--line);
+}
+
+article pre code {
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+}
+
+/* ---------- responsive ---------- */
+@media (max-width: 720px) {
+  main > ul { grid-template-columns: 1fr; }
+  main > ul > li { padding: 24px 20px 28px; }
+  main > ul > li::after { right: 20px; bottom: 24px; }
+  article { padding: 0 var(--gutter); }
+  article p:first-of-type::first-letter { font-size: 2.8em; }
+}
+
+/* ---------- a11y: respect reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- selection ---------- */
+::selection {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}

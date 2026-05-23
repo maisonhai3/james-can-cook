@@ -109,20 +109,130 @@ function siteUrl(req) {
   return `${req.protocol}://${req.get('host')}`;
 }
 
-function layout({ title, description, canonical, ogType = 'website', publishedTime, jsonLd, body }) {
+function chromeHtml({ page, latestSlug }) {
+  const indexOn = page === 'index' ? ' on' : '';
+  const postOn = page === 'post' ? ' on' : '';
+  const postHref = latestSlug ? `/posts/${encodeURIComponent(latestSlug)}` : '/';
+  return `<div class="chrome">
+  <nav class="seg" aria-label="Điều hướng">
+    <a href="/" class="seg-link${indexOn}"${page === 'index' ? ' aria-current="page"' : ''}>Trang chủ</a>
+    <a href="${postHref}" class="seg-link${postOn}"${page === 'post' ? ' aria-current="page"' : ''}>Bài viết</a>
+  </nav>
+  <button id="themeBtn" type="button" aria-label="Đổi giao diện sáng/tối">☀︎ Sáng</button>
+</div>`;
+}
+
+function tocHtml(posts, activeSlug) {
+  if (!posts || !posts.length) return '';
+  const items = posts
+    .map(
+      (p) => `<li${p.slug === activeSlug ? ' class="active"' : ''}>
+  <a href="/posts/${encodeURIComponent(p.slug)}">
+    <span class="toc-item-title">${escapeHtml(p.title)}</span>
+    <span class="toc-item-meta">${p.date.toISOString().slice(0, 10)}</span>
+  </a>
+</li>`,
+    )
+    .join('\n');
+  const count = posts.length;
+  return `<div id="toc" aria-label="Mục lục bài viết">
+  <div class="toc-trigger" aria-hidden="true"></div>
+  <aside class="toc-panel">
+    <div class="toc-eyebrow">Mục lục</div>
+    <div class="toc-sub">${count} bài đã viết</div>
+    <ol class="toc-list">${items}</ol>
+    <div class="toc-hint">Rời chuột — tự ẩn</div>
+  </aside>
+</div>`;
+}
+
+// Inline structural CSS for chrome + floating ToC. Theme-agnostic with
+// fallbacks so it still looks reasonable on non-gemini-glow themes.
+const CHROME_CSS = `
+.chrome{position:fixed;top:18px;right:18px;z-index:100;display:flex;gap:8px;font-family:'Geist',system-ui,sans-serif;font-size:13px}
+.chrome button,.chrome .seg{background:rgba(255,255,255,0.72);backdrop-filter:blur(12px) saturate(1.2);-webkit-backdrop-filter:blur(12px) saturate(1.2);border:1px solid rgba(0,0,0,0.08);border-radius:999px;padding:0;color:var(--ink,#15130F);font:inherit;font-weight:500;letter-spacing:0.01em;transition:background 160ms ease}
+.chrome button{padding:7px 14px;cursor:pointer}
+.chrome .seg{display:flex;overflow:hidden}
+.chrome .seg-link{padding:7px 14px;color:inherit;text-decoration:none;border-radius:999px}
+.chrome .seg-link.on{background:var(--accent-soft,rgba(42,87,201,0.12));color:var(--accent,#2A57C9)}
+.chrome button:hover{background:rgba(255,255,255,0.9)}
+:root[data-theme="dark"] .chrome button,:root[data-theme="dark"] .chrome .seg{background:rgba(20,22,26,0.72);border-color:rgba(255,255,255,0.10);color:var(--ink,#ECEAE3)}
+:root[data-theme="dark"] .chrome button:hover{background:rgba(30,32,38,0.85)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .chrome button,:root:not([data-theme="light"]) .chrome .seg{background:rgba(20,22,26,0.72);border-color:rgba(255,255,255,0.10);color:var(--ink,#ECEAE3)}}
+
+.back-link{display:inline-flex;align-items:center;gap:8px;font-family:'Geist',system-ui,sans-serif;font-size:13px;color:var(--ink-3,#6a6358);text-decoration:none;margin:clamp(40px,8vw,80px) auto 0;padding:0 var(--gutter,24px);max-width:var(--content-max,42rem)}
+.back-link::before{content:"←"}
+.back-link:hover{color:var(--accent,#2A57C9)}
+
+.site-footer{max-width:var(--col-max,72rem);margin:64px auto 0;padding:24px var(--gutter,24px);border-top:1px solid var(--line,rgba(21,19,15,0.10));font-family:var(--font-mono,ui-monospace,monospace);font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:var(--ink-4,#948c7e);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+
+#toc{position:fixed;inset:0 auto 0 0;width:320px;z-index:50;pointer-events:none}
+#toc .toc-trigger{position:absolute;inset:0 auto 0 0;width:28px;pointer-events:auto}
+#toc .toc-panel{position:absolute;left:16px;top:50%;transform:translate(calc(-100% - 20px),-50%);width:288px;max-height:min(72vh,560px);padding:22px 22px 18px;pointer-events:auto;background:rgba(255,255,255,0.78);backdrop-filter:blur(20px) saturate(1.4);-webkit-backdrop-filter:blur(20px) saturate(1.4);border:1px solid rgba(21,19,15,0.08);border-radius:14px;box-shadow:0 1px 0 rgba(255,255,255,0.6) inset,0 24px 60px -20px rgba(21,19,15,0.22),0 4px 12px -4px rgba(21,19,15,0.10);transition:transform 320ms cubic-bezier(0.22,1,0.36,1),opacity 200ms ease;opacity:0;overflow:hidden;display:flex;flex-direction:column;gap:12px}
+:root[data-theme="dark"] #toc .toc-panel,:root:not([data-theme="light"]) #toc .toc-panel{background:rgba(18,20,25,0.72);border-color:rgba(255,255,255,0.10);box-shadow:0 1px 0 rgba(255,255,255,0.06) inset,0 24px 60px -16px rgba(0,0,0,0.55)}
+#toc::before{content:"";position:absolute;left:12px;top:50%;width:4px;height:64px;border-radius:4px;background:var(--ink-4,#948c7e);opacity:0.35;transform:translateY(-50%);transition:opacity 200ms ease,height 280ms cubic-bezier(0.22,1,0.36,1);pointer-events:none}
+#toc:hover::before{opacity:0;height:24px}
+#toc.open .toc-panel{transform:translate(0,-50%);opacity:1}
+.toc-eyebrow{font-family:'Geist',system-ui,sans-serif;font-size:10px;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;color:var(--ink-3,#6a6358);display:flex;align-items:center;gap:8px}
+.toc-eyebrow::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--vn-red,#DA251D)}
+.toc-sub{font-family:var(--font-display,ui-serif,serif);font-style:italic;font-size:18px;line-height:1.2;color:var(--ink,inherit);margin:-4px 0 4px}
+.toc-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--line-strong,rgba(21,19,15,0.22)) transparent;border-top:1px solid var(--line,rgba(21,19,15,0.10))}
+.toc-list li{counter-increment:tocnum;border-bottom:1px solid var(--line,rgba(21,19,15,0.10))}
+.toc-list li:last-child{border-bottom:none}
+.toc-list a{all:unset;cursor:pointer;display:grid;grid-template-columns:24px 1fr;gap:10px;width:100%;padding:12px 4px 12px 0;transition:background 160ms ease,color 160ms ease}
+.toc-list a::before{content:counter(tocnum,decimal-leading-zero);font-family:'Geist Mono',ui-monospace,monospace;font-size:10px;color:var(--ink-4,#948c7e);letter-spacing:0.08em;padding-top:4px}
+.toc-item-title{font-family:var(--font-body,ui-serif,serif);font-size:14.5px;line-height:1.35;color:var(--ink-2,inherit);display:block}
+.toc-item-meta{font-family:'Geist Mono',ui-monospace,monospace;font-size:10px;color:var(--ink-4,#948c7e);letter-spacing:0.06em;margin-top:4px;text-transform:uppercase;display:block}
+.toc-list a:hover .toc-item-title{color:var(--accent,#2A57C9)}
+.toc-list li.active a::before{color:var(--accent,#2A57C9)}
+.toc-list li.active .toc-item-title{color:var(--ink,inherit);font-style:italic;font-family:var(--font-display,ui-serif,serif);font-size:16px}
+.toc-list li.active{background:linear-gradient(90deg,var(--accent-soft,rgba(42,87,201,0.10)),transparent 80%);margin-inline:-22px;padding-inline:22px}
+.toc-hint{font-family:'Geist Mono',ui-monospace,monospace;font-size:9.5px;letter-spacing:0.10em;text-transform:uppercase;color:var(--ink-4,#948c7e);text-align:right;margin-top:2px}
+.toc-hint::before{content:"Rời chuột — tự ẩn"}
+@media (max-width: 900px){#toc{width:auto;right:auto}#toc .toc-panel{left:12px;width:min(300px,calc(100vw - 24px))}}
+`.trim();
+
+// Reads localStorage theme preference *before* render to avoid FOUC.
+// Inlined in <head> so it runs synchronously.
+const THEME_INIT_SCRIPT = `(()=>{try{const t=localStorage.getItem('jmcc-theme');if(t)document.documentElement.dataset.theme=t}catch{}})();`;
+
+// Behaviour: theme toggle + ToC open/close.
+const CHROME_JS = `
+(function(){
+  const btn=document.getElementById('themeBtn');
+  if(btn){
+    const sync=()=>{const t=document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');btn.textContent=t==='dark'?'☾ Tối':'☀︎ Sáng';};
+    sync();
+    btn.addEventListener('click',()=>{const cur=document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');const next=cur==='dark'?'light':'dark';document.documentElement.dataset.theme=next;try{localStorage.setItem('jmcc-theme',next)}catch{}sync();});
+  }
+  const toc=document.getElementById('toc');
+  if(toc){
+    let t;
+    const open=()=>{clearTimeout(t);toc.classList.add('open');};
+    const close=()=>{clearTimeout(t);t=setTimeout(()=>toc.classList.remove('open'),360);};
+    toc.addEventListener('mouseenter',open);
+    toc.addEventListener('mouseleave',close);
+    window.addEventListener('mousemove',e=>{if(e.clientX<40)open();});
+    window.addEventListener('keydown',e=>{if(e.key==='Escape')toc.classList.remove('open');});
+  }
+})();`.trim();
+
+function layout({ title, description, canonical, ogType = 'website', publishedTime, jsonLd, body, page = 'index', latestSlug, tocPosts, activeSlug, backLink = false, postCount }) {
   const fullTitle = title === BLOG_TITLE ? title : `${title} — ${BLOG_TITLE}`;
   const desc = description || BLOG_DESCRIPTION;
   const parts = [
     '<!doctype html>',
-    '<html lang="en">',
+    '<html lang="vi">',
     '<head>',
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
+    `<script>${THEME_INIT_SCRIPT}</script>`,
     `<title>${escapeHtml(fullTitle)}</title>`,
     `<meta name="description" content="${escapeHtml(desc)}">`,
     `<meta name="author" content="${escapeHtml(BLOG_AUTHOR)}">`,
     canonical ? `<link rel="canonical" href="${escapeHtml(canonical)}">` : '',
     `<link rel="stylesheet" href="/themes/${BLOG_THEME}.css">`,
+    `<style>${CHROME_CSS}</style>`,
     `<link rel="alternate" type="application/rss+xml" title="${escapeHtml(BLOG_TITLE)}" href="/feed.xml">`,
     `<meta property="og:site_name" content="${escapeHtml(BLOG_TITLE)}">`,
     `<meta property="og:title" content="${escapeHtml(title)}">`,
@@ -139,8 +249,13 @@ function layout({ title, description, canonical, ogType = 'website', publishedTi
     ON_VERCEL ? '<script defer src="/_vercel/speed-insights/script.js"></script>' : '',
     '</head>',
     '<body>',
+    chromeHtml({ page, latestSlug }),
     `<header><a href="/">${escapeHtml(BLOG_TITLE)}</a></header>`,
+    tocHtml(tocPosts, activeSlug),
     `<main>${body}</main>`,
+    backLink ? `<a href="/" class="back-link">Về trang chủ</a>` : '',
+    `<footer class="site-footer"><span>${escapeHtml(BLOG_AUTHOR)} · Hà Nội</span>${postCount != null ? `<span>${postCount} entries</span>` : ''}</footer>`,
+    `<script>${CHROME_JS}</script>`,
     '</body>',
     '</html>',
   ];
@@ -219,6 +334,9 @@ app.get('/', async (req, res, next) => {
         canonical,
         ogType: 'website',
         jsonLd,
+        page: 'index',
+        latestSlug: posts[0]?.slug,
+        postCount: posts.length,
         body: `<h1>Posts</h1>${posts.length ? `<ul>${items}</ul>` : '<p>No posts yet.</p>'}`,
       }),
     );
@@ -231,7 +349,7 @@ app.get('/posts/:slug', async (req, res, next) => {
   const { slug } = req.params;
   if (!SLUG_RE.test(slug)) return res.status(400).send('Bad slug');
   try {
-    const post = await readPost(slug);
+    const [post, allPosts] = await Promise.all([readPost(slug), listPosts()]);
     const canonical = `${siteUrl(req)}/posts/${slug}`;
     const jsonLd = {
       '@context': 'https://schema.org',
@@ -252,6 +370,12 @@ app.get('/posts/:slug', async (req, res, next) => {
         ogType: 'article',
         publishedTime: post.date.toISOString(),
         jsonLd,
+        page: 'post',
+        latestSlug: allPosts[0]?.slug,
+        tocPosts: allPosts,
+        activeSlug: slug,
+        postCount: allPosts.length,
+        backLink: true,
         body: `<article>
 <h1>${escapeHtml(post.title)}</h1>
 <time datetime="${post.date.toISOString()}">${post.date.toISOString().slice(0, 10)}</time>
