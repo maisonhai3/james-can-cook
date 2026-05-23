@@ -39,6 +39,29 @@ Content goes here.
 
 Images go in `public/images/` and are referenced as `/images/foo.png`.
 
+## Import posts from Spiderum
+
+`scripts/import-spiderum.js` pulls a Spiderum user's posts into `posts/*.md` and downloads referenced images into `public/images/spiderum/`. One-time tool; not wired into runtime.
+
+```bash
+SPIDERUM_TOKEN='<jwt>' node scripts/import-spiderum.js [--profile=<name>] [--dry-run] [--overwrite]
+```
+
+Flags:
+- `--profile=<name>` — Spiderum username (defaults to `maisonhai3`).
+- `--dry-run` — show what would be written, touch nothing.
+- `--overwrite` — replace existing `posts/<slug>.md` files instead of skipping.
+
+How to get a token: log into Spiderum, open DevTools → **Network**, click any request to `spiderum.com/api/...`, copy the `Authorization: Bearer ...` header value.
+
+What it does:
+- Lists posts via `/api/v2/user/getUserCreatedPosts` (paginated).
+- For each, fetches `/api/v1/post/<slug>` and converts the body to markdown — handles both formats Spiderum uses (EditorJS block JSON for recent posts, raw HTML strings for older ones).
+- Downloads referenced images to `public/images/spiderum/` and rewrites links to be local. Broken/expired image URLs (e.g. old Google user-content links) are dropped rather than left as 404s.
+- Writes frontmatter: `title`, `date`, `excerpt`, `category`, and `spiderum_url` pointing back to the original.
+
+Slugs are the lowercased Spiderum slugs — the trailing hash on Spiderum URLs is kept for uniqueness. Commit the new files and they're live on the next Vercel deploy.
+
 ## Themes
 
 The active theme is one CSS file under `public/themes/`. The layout embeds it as:
