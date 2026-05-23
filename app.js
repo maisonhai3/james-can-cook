@@ -183,7 +183,7 @@ const CHROME_CSS = `
 .toc-list a{all:unset;cursor:pointer;display:grid;grid-template-columns:24px 1fr;gap:10px;width:100%;padding:12px 4px 12px 0;transition:background 160ms ease,color 160ms ease}
 .toc-list a::before{content:counter(tocnum,decimal-leading-zero);font-family:'Geist Mono',ui-monospace,monospace;font-size:10px;color:var(--ink-4,#948c7e);letter-spacing:0.08em;padding-top:4px}
 .toc-item-title{font-family:var(--font-body,ui-serif,serif);font-size:14.5px;line-height:1.35;color:var(--ink-2,inherit);display:block}
-.toc-item-meta{font-family:'Geist Mono',ui-monospace,monospace;font-size:10px;color:var(--ink-4,#948c7e);letter-spacing:0.06em;margin-top:4px;text-transform:uppercase;display:block}
+.toc-item-meta{font-family:'Geist Mono',ui-monospace,monospace;font-size:10px;color:var(--ink-4,#948c7e);letter-spacing:0.06em;margin-top:4px;text-transform:uppercase;display:block;white-space:nowrap}
 .toc-list a:hover .toc-item-title{color:var(--accent,#2A57C9)}
 .toc-list li.active a::before{color:var(--accent,#2A57C9)}
 .toc-list li.active .toc-item-title{color:var(--ink,inherit);font-style:italic;font-family:var(--font-display,ui-serif,serif);font-size:16px}
