@@ -169,7 +169,8 @@ const CHROME_CSS = `
 #toc{position:fixed;inset:0 auto 0 0;width:320px;z-index:50;pointer-events:none}
 #toc .toc-trigger{position:absolute;inset:0 auto 0 0;width:28px;pointer-events:auto}
 #toc .toc-panel{position:absolute;left:16px;top:50%;transform:translate(calc(-100% - 20px),-50%);width:288px;max-height:min(72vh,560px);padding:22px 22px 18px;pointer-events:auto;background:rgba(255,255,255,0.78);backdrop-filter:blur(20px) saturate(1.4);-webkit-backdrop-filter:blur(20px) saturate(1.4);border:1px solid rgba(21,19,15,0.08);border-radius:14px;box-shadow:0 1px 0 rgba(255,255,255,0.6) inset,0 24px 60px -20px rgba(21,19,15,0.22),0 4px 12px -4px rgba(21,19,15,0.10);transition:transform 320ms cubic-bezier(0.22,1,0.36,1),opacity 200ms ease;opacity:0;overflow:hidden;display:flex;flex-direction:column;gap:12px}
-:root[data-theme="dark"] #toc .toc-panel,:root:not([data-theme="light"]) #toc .toc-panel{background:rgba(18,20,25,0.72);border-color:rgba(255,255,255,0.10);box-shadow:0 1px 0 rgba(255,255,255,0.06) inset,0 24px 60px -16px rgba(0,0,0,0.55)}
+:root[data-theme="dark"] #toc .toc-panel{background:rgba(18,20,25,0.72);border-color:rgba(255,255,255,0.10);box-shadow:0 1px 0 rgba(255,255,255,0.06) inset,0 24px 60px -16px rgba(0,0,0,0.55)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) #toc .toc-panel{background:rgba(18,20,25,0.72);border-color:rgba(255,255,255,0.10);box-shadow:0 1px 0 rgba(255,255,255,0.06) inset,0 24px 60px -16px rgba(0,0,0,0.55)}}
 #toc::before{content:"";position:absolute;left:12px;top:50%;width:4px;height:64px;border-radius:4px;background:var(--ink-4,#948c7e);opacity:0.35;transform:translateY(-50%);transition:opacity 200ms ease,height 280ms cubic-bezier(0.22,1,0.36,1);pointer-events:none}
 #toc:hover::before{opacity:0;height:24px}
 #toc.open .toc-panel{transform:translate(0,-50%);opacity:1}
