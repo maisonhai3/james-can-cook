@@ -490,7 +490,7 @@ ${perCountryCss}
 .map-attr{font-family:'Geist Mono',ui-monospace,monospace;font-size:10px;letter-spacing:0.06em;color:var(--ink-4,#948c7e);text-align:right;margin:16px 0 0}
 .map-attr a{color:inherit;text-decoration:underline;text-decoration-color:var(--line-strong,rgba(21,19,15,0.22))}
 </style>
-<article class="stats-page">
+<section class="stats-page">
 <h1>Thống kê</h1>
 <div class="stats-headline">
   <div><span class="num">${total}</span>tổng lượt truy cập</div>
@@ -501,7 +501,7 @@ ${noteHtml}
 ${svg ? `<div class="world-map" aria-label="Phân bố người truy cập theo quốc gia">${svg}</div>` : ''}
 ${listHtml}
 ${svg ? `<p class="map-attr">Bản đồ: <a href="https://www.amcharts.com/svg-maps/" rel="noopener">amCharts</a></p>` : ''}
-</article>`;
+</section>`;
     res.type('html').send(
       layout({
         title: 'Thống kê',
