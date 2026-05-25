@@ -167,8 +167,6 @@ const CHROME_CSS = `
 .back-link:hover{color:var(--accent,#2A57C9)}
 
 .site-footer{max-width:var(--col-max,72rem);margin:64px auto 0;padding:24px var(--gutter,24px);border-top:1px solid var(--line,rgba(21,19,15,0.10));font-family:var(--font-mono,ui-monospace,monospace);font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:var(--ink-4,#948c7e);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.site-footer .footer-link{color:inherit;text-decoration:none;border-bottom:1px solid var(--line-strong,rgba(21,19,15,0.22));padding-bottom:1px;transition:color 160ms ease,border-color 160ms ease}
-.site-footer .footer-link:hover{color:var(--accent,#2A57C9);border-color:var(--accent,#2A57C9)}
 
 #toc{position:fixed;inset:0 auto 0 0;width:320px;z-index:50;pointer-events:none}
 #toc .toc-trigger{position:absolute;inset:0 auto 0 0;width:28px;pointer-events:auto}
@@ -258,7 +256,7 @@ function layout({ title, description, canonical, ogType = 'website', publishedTi
     tocHtml(tocPosts, activeSlug),
     `<main>${body}</main>`,
     backLink ? `<a href="/" class="back-link">Về trang chủ</a>` : '',
-    `<footer class="site-footer"><span>${escapeHtml(BLOG_AUTHOR)} · Hà Nội</span>${postCount != null ? `<span>${postCount} entries</span>` : ''}<span><a href="/stats" class="footer-link">Thống kê</a></span></footer>`,
+    `<footer class="site-footer"><span>${escapeHtml(BLOG_AUTHOR)} · Hà Nội</span>${postCount != null ? `<span>${postCount} entries</span>` : ''}</footer>`,
     `<script>${CHROME_JS}</script>`,
     '</body>',
     '</html>',
@@ -312,7 +310,11 @@ app.use(express.static(PUBLIC_DIR, { fallthrough: true }));
 
 app.get('/', async (req, res, next) => {
   try {
-    const posts = await listPosts();
+    const [posts, stats, svg] = await Promise.all([
+      listPosts(),
+      fetchStats(),
+      getWorldSvg(),
+    ]);
     const items = posts
       .map(
         (p) => `<li>
@@ -331,6 +333,7 @@ app.get('/', async (req, res, next) => {
       description: BLOG_DESCRIPTION,
       author: { '@type': 'Person', name: BLOG_AUTHOR },
     };
+    const statsHtml = renderStatsSection({ stats, posts, svg });
     res.type('html').send(
       layout({
         title: BLOG_TITLE,
@@ -341,7 +344,7 @@ app.get('/', async (req, res, next) => {
         page: 'index',
         latestSlug: posts[0]?.slug,
         postCount: posts.length,
-        body: `<h1>Posts</h1>${posts.length ? `<ul>${items}</ul>` : '<p>No posts yet.</p>'}`,
+        body: `<h1>Posts</h1>${posts.length ? `<ul>${items}</ul>` : '<p>No posts yet.</p>'}${statsHtml}${statsHtml ? `<script>${STATS_JS}</script>` : ''}`,
       }),
     );
   } catch (err) {
@@ -431,91 +434,124 @@ async function fetchStats() {
 async function getWorldSvg() {
   if (worldSvgCache) return worldSvgCache;
   try {
-    worldSvgCache = await fs.readFile(path.join(DATA_DIR, 'world-low.svg'), 'utf8');
+    let s = await fs.readFile(path.join(DATA_DIR, 'world-low.svg'), 'utf8');
+    // amCharts ships paths with class="land". Rename to .country to match
+    // the gemini-glow stats CSS (.map-card .country / .country.active).
+    s = s.replace(/class="land"/g, 'class="country"');
+    worldSvgCache = s;
   } catch {
     worldSvgCache = '';
   }
   return worldSvgCache;
 }
 
-app.get('/stats', async (req, res, next) => {
-  try {
-    const [posts, stats, svg] = await Promise.all([listPosts(), fetchStats(), getWorldSvg()]);
-    const countries = (stats?.byCountry || []).slice().sort((a, b) => b.unique - a.unique || b.count - a.count);
-    const maxUnique = countries.reduce((m, c) => Math.max(m, c.unique || c.count), 0);
-    // Bucket per country, log scale, 5 levels (1..5).
-    const perCountryCss = countries
-      .map((c) => {
-        const v = c.unique || c.count;
-        const bucket = maxUnique > 0 ? Math.max(1, Math.ceil((5 * Math.log10(v + 1)) / Math.log10(maxUnique + 1))) : 0;
-        return `.world-map path#${c.code}{fill:var(--m-${bucket});stroke:var(--m-stroke)}`;
-      })
-      .join('');
-    const total = stats?.total != null ? stats.total.toLocaleString('vi-VN') : '—';
-    const top = countries.slice(0, 12);
-    const listHtml = top.length
-      ? `<ol class="country-list">${top
-          .map(
-            (c, i) =>
-              `<li><span class="rank">${String(i + 1).padStart(2, '0')}</span><span class="cn">${escapeHtml(c.name)}</span><span class="cv">${c.count.toLocaleString('vi-VN')}</span></li>`,
-          )
-          .join('')}</ol>`
-      : '';
-    const noteHtml = !GOATCOUNTER_CODE
-      ? `<p class="stats-note">Chưa cấu hình GoatCounter. Set env <code>GOATCOUNTER_CODE</code> để bắt đầu đếm.</p>`
-      : !GOATCOUNTER_TOKEN
-      ? `<p class="stats-note">Đã đếm visit nhưng chưa hiển thị được — set <code>GOATCOUNTER_TOKEN</code> (API token từ GoatCounter, cần permission <em>Read statistics</em>) để hiện số liệu ở đây.</p>`
-      : countries.length === 0
-      ? `<p class="stats-note">Chưa có dữ liệu lượt truy cập theo quốc gia.</p>`
-      : '';
-    const body = `<style>
-.stats-page{max-width:var(--col-max,72rem);margin:0 auto;padding:0 var(--gutter,24px)}
-.stats-page h1{margin:0 0 8px}
-.stats-headline{display:flex;gap:32px;flex-wrap:wrap;margin:24px 0 32px;font-family:var(--font-mono,ui-monospace,monospace);font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:var(--ink-3,#6a6358)}
-.stats-headline .num{display:block;font-family:var(--font-display,ui-serif,serif);font-style:italic;font-size:clamp(36px,7vw,64px);line-height:1;color:var(--ink,#15130F);letter-spacing:-0.01em;text-transform:none;margin-bottom:4px}
-.stats-note{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;color:var(--ink-3,#6a6358);background:var(--accent-soft,rgba(42,87,201,0.08));border-radius:8px;padding:12px 14px;margin:0 0 24px}
-.stats-note code{font-size:11px;background:rgba(0,0,0,0.06);padding:1px 5px;border-radius:3px}
-.world-map{margin:24px 0;border-radius:12px;overflow:hidden;background:var(--paper-soft,#f7f4ee);padding:8px}
-.world-map svg{display:block;width:100%;height:auto;max-height:520px}
-.world-map path{fill:var(--m-0);stroke:var(--m-stroke);stroke-width:0.5;transition:fill 200ms ease}
-:root{--m-0:rgba(21,19,15,0.06);--m-1:rgba(42,87,201,0.18);--m-2:rgba(42,87,201,0.34);--m-3:rgba(42,87,201,0.50);--m-4:rgba(42,87,201,0.70);--m-5:rgba(42,87,201,0.90);--m-stroke:rgba(255,255,255,0.7)}
-:root[data-theme="dark"]{--m-0:rgba(255,255,255,0.06);--m-stroke:rgba(0,0,0,0.4)}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--m-0:rgba(255,255,255,0.06);--m-stroke:rgba(0,0,0,0.4)}}
-${perCountryCss}
-.country-list{list-style:none;padding:0;margin:32px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 24px}
-.country-list li{display:grid;grid-template-columns:24px 1fr auto;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line,rgba(21,19,15,0.10));font-family:var(--font-body,ui-serif,serif);font-size:14.5px}
-.country-list .rank{font-family:'Geist Mono',ui-monospace,monospace;font-size:10px;color:var(--ink-4,#948c7e);letter-spacing:0.08em}
-.country-list .cv{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;color:var(--ink-3,#6a6358)}
-.map-attr{font-family:'Geist Mono',ui-monospace,monospace;font-size:10px;letter-spacing:0.06em;color:var(--ink-4,#948c7e);text-align:right;margin:16px 0 0}
-.map-attr a{color:inherit;text-decoration:underline;text-decoration-color:var(--line-strong,rgba(21,19,15,0.22))}
-</style>
-<section class="stats-page">
-<h1>Thống kê</h1>
-<div class="stats-headline">
-  <div><span class="num">${total}</span>tổng lượt truy cập</div>
-  <div><span class="num">${posts.length}</span>bài đã viết</div>
-</div>
-${noteHtml}
-${svg ? `<div class="world-map" aria-label="Phân bố người truy cập theo quốc gia">${svg}</div>` : ''}
-${listHtml}
-${svg ? `<p class="map-attr">Bản đồ: <a href="https://www.amcharts.com/svg-maps/" rel="noopener">amCharts</a></p>` : ''}
+// Vietnamese country names for the most likely visitors. Falls back to the
+// English name returned by GoatCounter for anything not in this map.
+const COUNTRY_VI = {
+  VN: 'Việt Nam', US: 'Hoa Kỳ', JP: 'Nhật Bản', KR: 'Hàn Quốc',
+  CN: 'Trung Quốc', TW: 'Đài Loan', HK: 'Hong Kong', SG: 'Singapore',
+  TH: 'Thái Lan', MY: 'Malaysia', ID: 'Indonesia', PH: 'Philippines',
+  IN: 'Ấn Độ', AU: 'Úc', NZ: 'New Zealand', GB: 'Anh', IE: 'Ireland',
+  FR: 'Pháp', DE: 'Đức', NL: 'Hà Lan', BE: 'Bỉ', CH: 'Thụy Sĩ',
+  IT: 'Ý', ES: 'Tây Ban Nha', PT: 'Bồ Đào Nha', PL: 'Ba Lan',
+  SE: 'Thụy Điển', NO: 'Na Uy', DK: 'Đan Mạch', FI: 'Phần Lan',
+  CA: 'Canada', MX: 'Mexico', BR: 'Brazil', AR: 'Argentina',
+  RU: 'Nga', UA: 'Ukraine', TR: 'Thổ Nhĩ Kỳ', IL: 'Israel',
+  AE: 'UAE', SA: 'Saudi Arabia', EG: 'Ai Cập', ZA: 'Nam Phi',
+};
+function viName(iso, fallback) { return COUNTRY_VI[iso] || fallback || iso; }
+
+// Inject `class="country active"` on SVG paths whose `id` matches one of the
+// given ISO-A2 codes. Returns a new string; doesn't mutate the cache.
+function svgWithActive(svg, isoCodes) {
+  if (!svg || !isoCodes?.length) return svg;
+  const active = new Set(isoCodes.filter((c) => /^[A-Z]{2}$/.test(c)));
+  if (!active.size) return svg;
+  return svg.replace(/<path id="([A-Z]{2})"([^>]*) class="country"/g, (m, iso, mid) =>
+    active.has(iso) ? `<path id="${iso}"${mid} class="country active"` : m,
+  );
+}
+
+// Renders the stats section (numbers + map + leaderboard + credit) used at
+// the bottom of the homepage. Returns '' when GoatCounter isn't configured.
+function renderStatsSection({ stats, posts, svg }) {
+  if (!GOATCOUNTER_CODE) return '';
+  const countries = (stats?.byCountry || [])
+    .slice()
+    .sort((a, b) => b.count - a.count);
+  const totalVisits = stats?.total ?? 0;
+  const isoCodes = countries.map((c) => c.code);
+  const mapSvg = svgWithActive(svg, isoCodes);
+  const listItems = countries
+    .slice(0, 10)
+    .map(
+      (c, i) =>
+        `<li data-iso="${c.code}" data-count="${c.count}" data-name="${escapeHtml(viName(c.code, c.name))}">
+  <span class="rank">${String(i + 1).padStart(2, '0')}</span>
+  <span class="country-name">${escapeHtml(viName(c.code, c.name))}</span>
+  <span class="count">${c.count.toLocaleString('vi-VN')}</span>
+</li>`,
+    )
+    .join('\n');
+  return `<section class="stats" aria-labelledby="statsTitle">
+  <h2 id="statsTitle">Thống kê</h2>
+  <div class="big-stats">
+    <div class="big-stat">
+      <div class="big-stat-num">${totalVisits.toLocaleString('vi-VN')}</div>
+      <div class="big-stat-label">Tổng lượt truy cập</div>
+    </div>
+    <div class="big-stat">
+      <div class="big-stat-num">${posts.length}</div>
+      <div class="big-stat-label">Bài đã viết</div>
+    </div>
+    <div class="big-stat">
+      <div class="big-stat-num">${countries.length}</div>
+      <div class="big-stat-label">Quốc gia ghé qua</div>
+    </div>
+  </div>
+  ${mapSvg ? `<div class="map-card">
+    ${mapSvg}
+    <div class="map-tip" id="mapTip"></div>
+  </div>` : ''}
+  ${listItems ? `<ol class="country-list" id="countryList">
+${listItems}
+  </ol>` : ''}
+  ${mapSvg ? `<div class="map-credit">Bản đồ: <a href="https://www.amcharts.com/svg-maps/" rel="noopener">amCharts</a></div>` : ''}
 </section>`;
-    res.type('html').send(
-      layout({
-        title: 'Thống kê',
-        description: `Lượt truy cập và phân bố quốc gia của ${BLOG_TITLE}.`,
-        canonical: `${siteUrl(req)}/stats`,
-        page: 'stats',
-        latestSlug: posts[0]?.slug,
-        postCount: posts.length,
-        backLink: true,
-        body,
-      }),
-    );
-  } catch (err) {
-    next(err);
+}
+
+// Tooltip + 2-way hover sync between map paths and the country leaderboard.
+// Inlined on the homepage only — no DOM if the section is empty.
+const STATS_JS = `(function(){
+  const tip = document.getElementById('mapTip');
+  const card = tip && tip.parentElement;
+  const paths = document.querySelectorAll('.map-card svg path.country.active');
+  const lis = document.querySelectorAll('#countryList li');
+  if(!tip || !card || !paths.length) return;
+  function show(name, count, e){
+    tip.textContent = name + ' · ' + count + ' lượt';
+    tip.classList.add('show');
+    const r = card.getBoundingClientRect();
+    tip.style.left = (e.clientX - r.left) + 'px';
+    tip.style.top  = (e.clientY - r.top) + 'px';
   }
-});
+  function hide(){ tip.classList.remove('show'); }
+  paths.forEach(p => {
+    const iso = p.id;
+    const li = document.querySelector('#countryList li[data-iso="'+iso+'"]');
+    if(!li) return;
+    p.addEventListener('mouseenter', e => show(li.dataset.name, li.dataset.count, e));
+    p.addEventListener('mousemove',  e => show(li.dataset.name, li.dataset.count, e));
+    p.addEventListener('mouseleave', hide);
+  });
+  lis.forEach(li => {
+    const iso = li.dataset.iso;
+    const p = document.querySelector('.map-card svg path.country.active[id="'+iso+'"]');
+    if(!p) return;
+    li.addEventListener('mouseenter', () => p.classList.add('hover-from-list'));
+    li.addEventListener('mouseleave', () => p.classList.remove('hover-from-list'));
+  });
+})();`;
 
 app.get('/sitemap.xml', async (req, res, next) => {
   try {
