@@ -402,7 +402,7 @@ async function fetchStats() {
   if (statsCache.data && Date.now() - statsCache.at < STATS_TTL_MS) return statsCache.data;
   if (!GOATCOUNTER_CODE) return null;
   const base = `https://${GOATCOUNTER_CODE}.goatcounter.com`;
-  const out = { total: null, totalUnique: null, byCountry: [] };
+  const out = { total: null, byCountry: [] };
   if (GOATCOUNTER_TOKEN) {
     try {
       // start=2020-01-01 gives all-time stats (GoatCounter defaults to a
@@ -420,9 +420,7 @@ async function fetchStats() {
         // /counter/TOTAL.json endpoint, which requires explicitly enabling
         // "public stats access" in GoatCounter settings.
         const sum = rawStats.reduce((acc, s) => acc + (s.count || 0), 0);
-        const sumUnique = rawStats.reduce((acc, s) => acc + (s.count_unique || 0), 0);
         out.total = sum || null;
-        out.totalUnique = sumUnique || null;
       }
     } catch {}
   }
@@ -454,7 +452,6 @@ app.get('/stats', async (req, res, next) => {
       })
       .join('');
     const total = stats?.total != null ? stats.total.toLocaleString('vi-VN') : '—';
-    const totalUnique = stats?.totalUnique != null ? stats.totalUnique.toLocaleString('vi-VN') : '—';
     const top = countries.slice(0, 12);
     const listHtml = top.length
       ? `<ol class="country-list">${top
@@ -496,7 +493,6 @@ ${perCountryCss}
 <h1>Thống kê</h1>
 <div class="stats-headline">
   <div><span class="num">${total}</span>tổng lượt truy cập</div>
-  <div><span class="num">${totalUnique}</span>khách duy nhất</div>
   <div><span class="num">${posts.length}</span>bài đã viết</div>
 </div>
 ${noteHtml}
