@@ -403,24 +403,26 @@ async function fetchStats() {
   if (!GOATCOUNTER_CODE) return null;
   const base = `https://${GOATCOUNTER_CODE}.goatcounter.com`;
   const out = { total: null, totalUnique: null, byCountry: [] };
-  try {
-    const r = await fetch(`${base}/counter/TOTAL.json`);
-    if (r.ok) {
-      const j = await r.json();
-      out.total = j.count ?? null;
-      out.totalUnique = j.count_unique ?? null;
-    }
-  } catch {}
   if (GOATCOUNTER_TOKEN) {
     try {
-      const r = await fetch(`${base}/api/v0/stats/locations`, {
+      // start=2020-01-01 gives all-time stats (GoatCounter defaults to a
+      // narrow recent window otherwise).
+      const r = await fetch(`${base}/api/v0/stats/locations?start=2020-01-01`, {
         headers: { Authorization: `Bearer ${GOATCOUNTER_TOKEN}` },
       });
       if (r.ok) {
         const j = await r.json();
-        out.byCountry = (j.stats || [])
+        const rawStats = j.stats || [];
+        out.byCountry = rawStats
           .map((s) => ({ code: String(s.id || '').toUpperCase(), name: s.name || s.id, count: s.count || 0, unique: s.count_unique || 0 }))
           .filter((c) => /^[A-Z]{2}$/.test(c.code));
+        // Derive total from the same response — avoids relying on the public
+        // /counter/TOTAL.json endpoint, which requires explicitly enabling
+        // "public stats access" in GoatCounter settings.
+        const sum = rawStats.reduce((acc, s) => acc + (s.count || 0), 0);
+        const sumUnique = rawStats.reduce((acc, s) => acc + (s.count_unique || 0), 0);
+        out.total = sum || null;
+        out.totalUnique = sumUnique || null;
       }
     } catch {}
   }
@@ -465,7 +467,7 @@ app.get('/stats', async (req, res, next) => {
     const noteHtml = !GOATCOUNTER_CODE
       ? `<p class="stats-note">Chưa cấu hình GoatCounter. Set env <code>GOATCOUNTER_CODE</code> để bắt đầu đếm.</p>`
       : !GOATCOUNTER_TOKEN
-      ? `<p class="stats-note">Mới đếm tổng. Set <code>GOATCOUNTER_TOKEN</code> để hiện bản đồ phân bố quốc gia.</p>`
+      ? `<p class="stats-note">Đã đếm visit nhưng chưa hiển thị được — set <code>GOATCOUNTER_TOKEN</code> (API token từ GoatCounter, cần permission <em>Read statistics</em>) để hiện số liệu ở đây.</p>`
       : countries.length === 0
       ? `<p class="stats-note">Chưa có dữ liệu lượt truy cập theo quốc gia.</p>`
       : '';
