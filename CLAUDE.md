@@ -31,10 +31,11 @@ posts/                       *.md, one per post (frontmatter optional)
 public/images/               referenced from posts as /images/<file>
 public/images/spiderum/      archive imported from Spiderum
 public/themes/               CSS files, BLOG_THEME picks which one is active
+data/world-low.svg           inlined into /stats; bundled with the function via vercel.json includeFiles
 app.js                       Express app — routes, rendering, POST handler
 server.js                    local dev entry: app.listen()
 api/index.js                 Vercel serverless entry: exports the Express app
-vercel.json                  routing + posts/ bundling
+vercel.json                  routing + posts/ + data/ bundling
 scripts/import-spiderum.js   one-time Spiderum crawler
 ```
 
@@ -97,6 +98,8 @@ Several behaviors flip based on env vars rather than code:
 | `BLOG_SITE_URL`                   | See canonical URL resolution above.                                                             |
 | `BLOG_TITLE` / `BLOG_DESCRIPTION` / `BLOG_AUTHOR` | Site-level metadata used in `<head>`, RSS, OG, JSON-LD, footer.                  |
 | `VERCEL`                          | Auto-set on Vercel — gates the Speed Insights `<script>` tags in `layout()`.                    |
+| `GOATCOUNTER_CODE`                | When set, GoatCounter tracking `<script>` is injected in `layout()` and `/stats` shows total visits. |
+| `GOATCOUNTER_TOKEN`               | When set, `/stats` additionally fetches per-country stats and renders the world map filled by visit intensity. |
 
 ## Themes
 
