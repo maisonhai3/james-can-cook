@@ -4,7 +4,7 @@ Guidance for Claude Code (claude.ai/code) working on this repository.
 
 ## What this is
 
-`james-mai-can-cook` is a personal blog. Markdown files in `posts/` → rendered HTML at request time. Deploys to Vercel as one Express function. Designed for monthly theme rotation and cURL-driven posting from anywhere.
+`james-mai-can-cook` is a personal blog. Markdown files in `posts/` → rendered HTML at request time. Deploys to Vercel as one Express function. Designed for monthly theme rotation.
 
 The owner writes in Vietnamese. Site `<html lang="vi">`, copy is Vietnamese.
 
@@ -56,19 +56,6 @@ Markdown → HTML happens per-request, no caching:
 
 If a post has no frontmatter `excerpt`, `autoExcerpt()` derives one from the first real paragraph (160 chars, markdown stripped). The same excerpt is used in the index, OG/Twitter description, JSON-LD `BlogPosting.description`, and RSS `<description>`.
 
-### Write pipeline (`POST /api/posts`)
-
-Two storage backends, chosen at runtime by env presence:
-
-- `GITHUB_TOKEN` + `GITHUB_REPO` set → `commitToGitHub()` PUTs `posts/<slug>.md` via the Contents API (this is the **only** option on Vercel — the function filesystem is read-only).
-- Neither set → `fs.writeFile()` to local `posts/`.
-
-Both paths share the same body parsing (markdown text *or* JSON `{slug,title,content}`), slug resolution order (`X-Slug` header → frontmatter `slug` → JSON `slug` → slugified `title`), slug regex `^[a-z0-9][a-z0-9-]*$`, and overwrite semantics (`?overwrite=1` or `X-Overwrite: 1`).
-
-Middleware order on `POST /api/posts` matters: `rateLimit` runs **before** `requireBasicAuth` so failed credentials still count toward the 30/15min limit. The rate-limit store is in-memory — on Vercel each function instance has its own counter, so the effective limit per IP is "slightly higher than 30/15min". `app.set('trust proxy', 1)` makes `req.ip` reflect the real client behind Vercel's edge.
-
-Password comparison uses `crypto.timingSafeEqual` on equal-length buffers; mismatched lengths still run a dummy compare so failure timing is flat.
-
 ### Canonical URL resolution
 
 `siteUrl(req)` returns, in order:
@@ -92,8 +79,6 @@ Several behaviors flip based on env vars rather than code:
 
 | Variable                          | Effect                                                                                          |
 |-----------------------------------|-------------------------------------------------------------------------------------------------|
-| `BLOG_USERNAME` / `BLOG_PASSWORD` | When unset, `POST /api/posts` returns 503. Required to enable writes.                           |
-| `GITHUB_TOKEN` + `GITHUB_REPO`    | When set, writes commit to GitHub. When unset, writes go to local filesystem.                   |
 | `BLOG_THEME`                      | Picks `public/themes/<value>.css`. Sanitised to `[a-z0-9-]`. Missing file → unstyled, no error. |
 | `BLOG_SITE_URL`                   | See canonical URL resolution above.                                                             |
 | `BLOG_TITLE` / `BLOG_DESCRIPTION` / `BLOG_AUTHOR` | Site-level metadata used in `<head>`, RSS, OG, JSON-LD, footer.                  |
@@ -125,10 +110,9 @@ The chrome is **structural**, not theme-specific. Its CSS lives inline in `app.j
 
 ## Adding posts
 
-Three paths:
+Two paths:
 1. **Git**: write `posts/<slug>.md`, commit, push. Live after Vercel build.
-2. **cURL**: `POST /api/posts` with Basic Auth. On Vercel, commits to git via the GitHub API.
-3. **Import**: `scripts/import-spiderum.js` for Spiderum archives. One-time tool; reads `SPIDERUM_TOKEN` from env.
+2. **Import**: `scripts/import-spiderum.js` for Spiderum archives. One-time tool; reads `SPIDERUM_TOKEN` from env.
 
 Filename → slug. `posts/<slug>.md` becomes `/posts/<slug>`. Frontmatter is optional but useful (`title`, `date`, `excerpt`, plus arbitrary keys — the Spiderum importer adds `category` and `spiderum_url`). Images go in `public/images/`, referenced as `/images/<file>`.
 
@@ -136,6 +120,5 @@ Filename → slug. `posts/<slug>.md` becomes `/posts/<slug>`. Frontmatter is opt
 
 - Don't add a build step.
 - Don't introduce a framework (Next.js / Astro / etc.) — the current setup is intentionally minimal. The user weighed Astro and stayed with this.
-- Don't move POST persistence to a database — git is the source of truth, including for cURL-posted content.
-- Don't commit `SPIDERUM_TOKEN`, GitHub PATs, or Basic Auth credentials. They live in env only.
+- Don't commit `SPIDERUM_TOKEN` or any other secrets. They live in env only.
 - Don't delete `public/themes/default.css` — it's the safety fallback.

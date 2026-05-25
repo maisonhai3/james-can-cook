@@ -7,7 +7,7 @@ James is exploring his mind. Markdown in, HTML out.
 ```
 posts/            *.md files, one per post (frontmatter optional)
 public/images/    images referenced from posts as /images/<file>
-app.js            Express app (routes, rendering, POST handler)
+app.js            Express app (routes, rendering)
 server.js         local dev entry: app.listen()
 api/index.js      Vercel serverless entry: exports the Express app
 vercel.json       Vercel routing + posts/ bundling
@@ -17,7 +17,7 @@ vercel.json       Vercel routing + posts/ bundling
 
 ```bash
 npm install
-cp .env.example .env   # fill in BLOG_USERNAME / BLOG_PASSWORD
+cp .env.example .env   # edit values to taste
 npm start              # or: npm run dev (auto-reload)
 ```
 
@@ -119,101 +119,23 @@ Routes:
 
 Other SEO env vars: `BLOG_TITLE`, `BLOG_DESCRIPTION`, `BLOG_AUTHOR` (defaults shown in `.env.example`).
 
-## Write a post via cURL (no git push)
-
-The endpoint uses HTTP Basic Auth (`BLOG_USERNAME` / `BLOG_PASSWORD` from `.env`) and is rate-limited to 30 requests per 15 minutes per IP.
-
-**Raw markdown** (frontmatter parsed for title/slug):
-
-```bash
-curl -X POST http://localhost:3000/api/posts \
-  -u "$BLOG_USERNAME:$BLOG_PASSWORD" \
-  -H "Content-Type: text/markdown" \
-  -H "X-Slug: late-night-thought" \
-  --data-binary @- <<'EOF'
----
-title: Late night thought
-date: 2026-05-23
----
-
-The room is quiet. The keys aren't.
-EOF
-```
-
-**JSON**:
-
-```bash
-curl -X POST http://localhost:3000/api/posts \
-  -u "$BLOG_USERNAME:$BLOG_PASSWORD" \
-  -H "Content-Type: application/json" \
-  -d '{"slug":"quick-note","title":"Quick note","content":"Just a line."}'
-```
-
-Slug resolution order: `X-Slug` header → frontmatter `slug` → JSON `slug` → slugified `title`. Slugs must match `^[a-z0-9][a-z0-9-]*$`.
-
-Existing slugs return `409`. Add `?overwrite=1` to replace.
-
-Posts created via cURL are written as `posts/<slug>.md` — same as posts you commit. Behavior depends on environment:
-
-- **Local dev**: writes to the local `posts/` directory immediately.
-- **Vercel (when `GITHUB_TOKEN` + `GITHUB_REPO` are set)**: commits `posts/<slug>.md` to the repo via the GitHub Contents API. Vercel auto-rebuilds and the post is live in ~30s. The commit is permanent in git history.
-
 ## Deploy to Vercel
 
 1. Import this repo in Vercel. It auto-detects the function under `api/`; no build command needed.
 2. Set environment variables in **Settings → Environment Variables**:
-   - `BLOG_USERNAME` — pick a username (any string).
-   - `BLOG_PASSWORD` — long random string. Required to enable `POST /api/posts`.
    - `BLOG_THEME` — name of a file under `public/themes/` (without the `.css`). Defaults to `default`.
    - `BLOG_SITE_URL` — canonical site URL, e.g. `https://blog.example.com`. Needed for correct SEO/canonical/sitemap URLs once you have a custom domain.
    - `BLOG_TITLE`, `BLOG_DESCRIPTION`, `BLOG_AUTHOR` — site-level metadata (optional; sensible defaults).
-   - `GITHUB_TOKEN` — fine-grained PAT with **Contents: Read and write** on this repo.
-   - `GITHUB_REPO` — `haims-3607/james-mai-can-cook`.
-   - `GITHUB_BRANCH` — `main` (or whichever branch Vercel deploys from).
-3. Deploy. cURL against the deployment URL:
-
-```bash
-curl -X POST https://<your-vercel-domain>/api/posts \
-  -u "$BLOG_USERNAME:$BLOG_PASSWORD" \
-  -H "Content-Type: application/json" \
-  -d '{"slug":"from-the-road","title":"From the road","content":"Posting from a plane."}'
-```
-
-The response includes the commit SHA. Wait ~30s for Vercel to rebuild, then visit `/posts/from-the-road`.
+3. Deploy. New posts go live by committing `posts/<slug>.md` to the repo — Vercel auto-rebuilds in ~30s.
 
 ### Notes
 
 - Images go in `public/images/`. Vercel serves `public/` as static assets automatically — no extra config.
-- The function's filesystem is read-only on Vercel, so the GitHub commit path is required for posting. Local dev still uses the filesystem when `GITHUB_TOKEN`/`GITHUB_REPO` aren't set.
-- New posts only appear after Vercel's rebuild lands. There's no in-memory store.
-- Rate limiter uses in-memory state — on Vercel each function instance keeps its own counter, so the effective limit per IP may be slightly higher than 30/15min. Fine for personal use; if abuse becomes a problem, swap to a Vercel KV / Redis store.
-- Storing username/password directly in env is intentional for now — simple, works on any host. Future options: switch to a hashed password, add a second authn factor, or move to a third-party identity provider.
+- The function's filesystem is read-only on Vercel. Git is the only way to add posts.
 
 ## Manual operations
 
 Things you may want to do by hand, without scripts.
-
-### Generate a strong password
-
-```bash
-# 32-char URL-safe random string
-openssl rand -base64 32 | tr -d '/+=' | cut -c1-32
-# or
-python3 -c "import secrets; print(secrets.token_urlsafe(32))"
-```
-
-Put it in `.env` as `BLOG_PASSWORD=...` locally, and in Vercel's env panel for the deployment.
-
-### Create the GitHub PAT (fine-grained)
-
-1. <https://github.com/settings/personal-access-tokens/new>
-2. **Resource owner**: your user (`haims-3607`).
-3. **Repository access**: Only select repositories → `james-mai-can-cook`.
-4. **Repository permissions** → **Contents**: **Read and write**.
-5. Set an expiration you'll remember to rotate.
-6. Generate, copy the `github_pat_…` value, paste it into Vercel as `GITHUB_TOKEN`.
-
-To rotate: create a new PAT, update `GITHUB_TOKEN` in Vercel, redeploy (or just save — Vercel injects env at runtime), then revoke the old PAT.
 
 ### Configure Vercel env vars (UI walkthrough)
 
@@ -228,30 +150,6 @@ To rotate: create a new PAT, update `GITHUB_TOKEN` in Vercel, redeploy (or just 
 3. Drop any images into `public/images/`, reference them as `/images/foo.png`.
 4. `git add posts/<slug>.md public/images/... && git commit -m 'post: <slug>' && git push`.
 5. Vercel auto-deploys on push; post is live in ~30s.
-
-### Test the deployed endpoint
-
-```bash
-# Sanity check: hit the index — should return 200.
-curl -sI https://<your-domain>/ | head -1
-
-# Auth required (expect 401 without creds):
-curl -s -o /dev/null -w "%{http_code}\n" -X POST https://<your-domain>/api/posts
-
-# With creds (expect 201):
-curl -X POST https://<your-domain>/api/posts \
-  -u "$BLOG_USERNAME:$BLOG_PASSWORD" \
-  -H "Content-Type: application/json" \
-  -d '{"slug":"smoke-test","title":"Smoke test","content":"hi"}'
-
-# Then delete it (or overwrite). There's no DELETE endpoint —
-# delete via git:
-#   git pull && git rm posts/smoke-test.md && git commit -m 'rm smoke-test' && git push
-```
-
-### If you're rate-limited
-
-Response will be `429 Too Many Requests` with `Retry-After` and `RateLimit-*` headers. Wait the window out (15 min), or — if you locked yourself out and need access now — change `BLOG_PASSWORD` in Vercel and redeploy (new instance, fresh counter).
 
 ### Submit the sitemap to search engines
 
@@ -277,20 +175,13 @@ Locally: `git pull && BLOG_THEME=<new-name> npm start`.
 
 To preview a theme without changing the active one, set `BLOG_THEME=<new-name>` for a single `npm start` session — production stays untouched until you flip the env var on Vercel.
 
-### Rotate the blog password
-
-1. Generate a new password (see above).
-2. Update `BLOG_PASSWORD` in Vercel **Settings → Environment Variables**.
-3. Redeploy from the **Deployments** tab so the function reloads env.
-4. Update `.env` locally to match.
-
 ### Tail logs
 
 Vercel project → **Deployments** → pick the deployment → **Functions** → click the function for live logs. Or `vercel logs <deployment-url>` from the CLI.
 
 ### Run locally against the production posts
 
-The repo *is* the source of truth (when `GITHUB_TOKEN` is configured on Vercel, every cURL post lands in git). So:
+The repo *is* the source of truth — every post lives in `posts/` under git. So:
 
 ```bash
 git pull
