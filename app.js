@@ -10,6 +10,7 @@ import rateLimit from 'express-rate-limit';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const POSTS_DIR = path.join(__dirname, 'posts');
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const DATA_DIR = path.join(__dirname, 'data');
 const BLOG_USERNAME = process.env.BLOG_USERNAME || '';
 const BLOG_PASSWORD = process.env.BLOG_PASSWORD || '';
 const BLOG_THEME = (process.env.BLOG_THEME || 'default').replace(/[^a-z0-9-]/gi, '');
@@ -21,6 +22,8 @@ const ON_VERCEL = !!process.env.VERCEL;
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || '';
 const GITHUB_REPO = process.env.GITHUB_REPO || '';
 const GITHUB_BRANCH = process.env.GITHUB_BRANCH || 'main';
+const GOATCOUNTER_CODE = (process.env.GOATCOUNTER_CODE || '').replace(/[^a-z0-9-]/gi, '');
+const GOATCOUNTER_TOKEN = process.env.GOATCOUNTER_TOKEN || '';
 
 marked.setOptions({ gfm: true, breaks: false });
 
@@ -164,6 +167,8 @@ const CHROME_CSS = `
 .back-link:hover{color:var(--accent,#2A57C9)}
 
 .site-footer{max-width:var(--col-max,72rem);margin:64px auto 0;padding:24px var(--gutter,24px);border-top:1px solid var(--line,rgba(21,19,15,0.10));font-family:var(--font-mono,ui-monospace,monospace);font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:var(--ink-4,#948c7e);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.site-footer .footer-link{color:inherit;text-decoration:none;border-bottom:1px solid var(--line-strong,rgba(21,19,15,0.22));padding-bottom:1px;transition:color 160ms ease,border-color 160ms ease}
+.site-footer .footer-link:hover{color:var(--accent,#2A57C9);border-color:var(--accent,#2A57C9)}
 
 #toc{position:fixed;inset:0 auto 0 0;width:320px;z-index:50;pointer-events:none}
 #toc .toc-trigger{position:absolute;inset:0 auto 0 0;width:28px;pointer-events:auto}
@@ -245,6 +250,7 @@ function layout({ title, description, canonical, ogType = 'website', publishedTi
     jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>` : '',
     ON_VERCEL ? '<script>window.si=window.si||function(){(window.siq=window.siq||[]).push(arguments)};</script>' : '',
     ON_VERCEL ? '<script defer src="/_vercel/speed-insights/script.js"></script>' : '',
+    GOATCOUNTER_CODE ? `<script data-goatcounter="https://${GOATCOUNTER_CODE}.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>` : '',
     '</head>',
     '<body>',
     chromeHtml({ page, latestSlug }),
@@ -252,7 +258,7 @@ function layout({ title, description, canonical, ogType = 'website', publishedTi
     tocHtml(tocPosts, activeSlug),
     `<main>${body}</main>`,
     backLink ? `<a href="/" class="back-link">Về trang chủ</a>` : '',
-    `<footer class="site-footer"><span>${escapeHtml(BLOG_AUTHOR)} · Hà Nội</span>${postCount != null ? `<span>${postCount} entries</span>` : ''}</footer>`,
+    `<footer class="site-footer"><span>${escapeHtml(BLOG_AUTHOR)} · Hà Nội</span>${postCount != null ? `<span>${postCount} entries</span>` : ''}<span><a href="/stats" class="footer-link">Thống kê</a></span></footer>`,
     `<script>${CHROME_JS}</script>`,
     '</body>',
     '</html>',
@@ -383,6 +389,132 @@ ${post.html}
     );
   } catch (err) {
     if (err.code === 'ENOENT') return res.status(404).send('Not found');
+    next(err);
+  }
+});
+
+// GoatCounter stats cache (per function instance, 10 min TTL).
+const STATS_TTL_MS = 10 * 60 * 1000;
+let statsCache = { at: 0, data: null };
+let worldSvgCache = null;
+
+async function fetchStats() {
+  if (statsCache.data && Date.now() - statsCache.at < STATS_TTL_MS) return statsCache.data;
+  if (!GOATCOUNTER_CODE) return null;
+  const base = `https://${GOATCOUNTER_CODE}.goatcounter.com`;
+  const out = { total: null, totalUnique: null, byCountry: [] };
+  try {
+    const r = await fetch(`${base}/counter/TOTAL.json`);
+    if (r.ok) {
+      const j = await r.json();
+      out.total = j.count ?? null;
+      out.totalUnique = j.count_unique ?? null;
+    }
+  } catch {}
+  if (GOATCOUNTER_TOKEN) {
+    try {
+      const r = await fetch(`${base}/api/v0/stats/locations`, {
+        headers: { Authorization: `Bearer ${GOATCOUNTER_TOKEN}` },
+      });
+      if (r.ok) {
+        const j = await r.json();
+        out.byCountry = (j.stats || [])
+          .map((s) => ({ code: String(s.id || '').toUpperCase(), name: s.name || s.id, count: s.count || 0, unique: s.count_unique || 0 }))
+          .filter((c) => /^[A-Z]{2}$/.test(c.code));
+      }
+    } catch {}
+  }
+  statsCache = { at: Date.now(), data: out };
+  return out;
+}
+
+async function getWorldSvg() {
+  if (worldSvgCache) return worldSvgCache;
+  try {
+    worldSvgCache = await fs.readFile(path.join(DATA_DIR, 'world-low.svg'), 'utf8');
+  } catch {
+    worldSvgCache = '';
+  }
+  return worldSvgCache;
+}
+
+app.get('/stats', async (req, res, next) => {
+  try {
+    const [posts, stats, svg] = await Promise.all([listPosts(), fetchStats(), getWorldSvg()]);
+    const countries = (stats?.byCountry || []).slice().sort((a, b) => b.unique - a.unique || b.count - a.count);
+    const maxUnique = countries.reduce((m, c) => Math.max(m, c.unique || c.count), 0);
+    // Bucket per country, log scale, 5 levels (1..5).
+    const perCountryCss = countries
+      .map((c) => {
+        const v = c.unique || c.count;
+        const bucket = maxUnique > 0 ? Math.max(1, Math.ceil((5 * Math.log10(v + 1)) / Math.log10(maxUnique + 1))) : 0;
+        return `.world-map path#${c.code}{fill:var(--m-${bucket});stroke:var(--m-stroke)}`;
+      })
+      .join('');
+    const total = stats?.total != null ? stats.total.toLocaleString('vi-VN') : '—';
+    const totalUnique = stats?.totalUnique != null ? stats.totalUnique.toLocaleString('vi-VN') : '—';
+    const top = countries.slice(0, 12);
+    const listHtml = top.length
+      ? `<ol class="country-list">${top
+          .map(
+            (c, i) =>
+              `<li><span class="rank">${String(i + 1).padStart(2, '0')}</span><span class="cn">${escapeHtml(c.name)}</span><span class="cv">${c.count.toLocaleString('vi-VN')}</span></li>`,
+          )
+          .join('')}</ol>`
+      : '';
+    const noteHtml = !GOATCOUNTER_CODE
+      ? `<p class="stats-note">Chưa cấu hình GoatCounter. Set env <code>GOATCOUNTER_CODE</code> để bắt đầu đếm.</p>`
+      : !GOATCOUNTER_TOKEN
+      ? `<p class="stats-note">Mới đếm tổng. Set <code>GOATCOUNTER_TOKEN</code> để hiện bản đồ phân bố quốc gia.</p>`
+      : countries.length === 0
+      ? `<p class="stats-note">Chưa có dữ liệu lượt truy cập theo quốc gia.</p>`
+      : '';
+    const body = `<style>
+.stats-page{max-width:var(--col-max,72rem);margin:0 auto;padding:0 var(--gutter,24px)}
+.stats-page h1{margin:0 0 8px}
+.stats-headline{display:flex;gap:32px;flex-wrap:wrap;margin:24px 0 32px;font-family:var(--font-mono,ui-monospace,monospace);font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:var(--ink-3,#6a6358)}
+.stats-headline .num{display:block;font-family:var(--font-display,ui-serif,serif);font-style:italic;font-size:clamp(36px,7vw,64px);line-height:1;color:var(--ink,#15130F);letter-spacing:-0.01em;text-transform:none;margin-bottom:4px}
+.stats-note{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;color:var(--ink-3,#6a6358);background:var(--accent-soft,rgba(42,87,201,0.08));border-radius:8px;padding:12px 14px;margin:0 0 24px}
+.stats-note code{font-size:11px;background:rgba(0,0,0,0.06);padding:1px 5px;border-radius:3px}
+.world-map{margin:24px 0;border-radius:12px;overflow:hidden;background:var(--paper-soft,#f7f4ee);padding:8px}
+.world-map svg{display:block;width:100%;height:auto;max-height:520px}
+.world-map path{fill:var(--m-0);stroke:var(--m-stroke);stroke-width:0.5;transition:fill 200ms ease}
+:root{--m-0:rgba(21,19,15,0.06);--m-1:rgba(42,87,201,0.18);--m-2:rgba(42,87,201,0.34);--m-3:rgba(42,87,201,0.50);--m-4:rgba(42,87,201,0.70);--m-5:rgba(42,87,201,0.90);--m-stroke:rgba(255,255,255,0.7)}
+:root[data-theme="dark"]{--m-0:rgba(255,255,255,0.06);--m-stroke:rgba(0,0,0,0.4)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--m-0:rgba(255,255,255,0.06);--m-stroke:rgba(0,0,0,0.4)}}
+${perCountryCss}
+.country-list{list-style:none;padding:0;margin:32px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 24px}
+.country-list li{display:grid;grid-template-columns:24px 1fr auto;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line,rgba(21,19,15,0.10));font-family:var(--font-body,ui-serif,serif);font-size:14.5px}
+.country-list .rank{font-family:'Geist Mono',ui-monospace,monospace;font-size:10px;color:var(--ink-4,#948c7e);letter-spacing:0.08em}
+.country-list .cv{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;color:var(--ink-3,#6a6358)}
+.map-attr{font-family:'Geist Mono',ui-monospace,monospace;font-size:10px;letter-spacing:0.06em;color:var(--ink-4,#948c7e);text-align:right;margin:16px 0 0}
+.map-attr a{color:inherit;text-decoration:underline;text-decoration-color:var(--line-strong,rgba(21,19,15,0.22))}
+</style>
+<article class="stats-page">
+<h1>Thống kê</h1>
+<div class="stats-headline">
+  <div><span class="num">${total}</span>tổng lượt truy cập</div>
+  <div><span class="num">${totalUnique}</span>khách duy nhất</div>
+  <div><span class="num">${posts.length}</span>bài đã viết</div>
+</div>
+${noteHtml}
+${svg ? `<div class="world-map" aria-label="Phân bố người truy cập theo quốc gia">${svg}</div>` : ''}
+${listHtml}
+${svg ? `<p class="map-attr">Bản đồ: <a href="https://www.amcharts.com/svg-maps/" rel="noopener">amCharts</a></p>` : ''}
+</article>`;
+    res.type('html').send(
+      layout({
+        title: 'Thống kê',
+        description: `Lượt truy cập và phân bố quốc gia của ${BLOG_TITLE}.`,
+        canonical: `${siteUrl(req)}/stats`,
+        page: 'stats',
+        latestSlug: posts[0]?.slug,
+        postCount: posts.length,
+        backLink: true,
+        body,
+      }),
+    );
+  } catch (err) {
     next(err);
   }
 });
