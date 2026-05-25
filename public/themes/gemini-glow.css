@@ -577,6 +577,189 @@ article pre code {
   font-size: inherit;
 }
 
+/* =================================================================
+   stats section — appears at the bottom of the homepage
+   ================================================================= */
+
+.stats {
+  margin-top: clamp(80px, 12vw, 140px);
+  padding-top: clamp(40px, 6vw, 64px);
+  border-top: 1px solid var(--line);
+}
+
+.stats h2 {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(36px, 5vw, 56px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  margin: 0 0 clamp(28px, 4vw, 48px);
+  color: var(--ink);
+  font-variation-settings: "opsz" 48;
+}
+
+.big-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), max-content));
+  gap: clamp(40px, 8vw, 96px);
+  margin: 0 0 clamp(40px, 6vw, 64px);
+}
+
+.big-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.big-stat-num {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(72px, 9vw, 120px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  font-variation-settings: "opsz" 72;
+}
+
+.big-stat-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.10em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-top: 4px;
+}
+
+.map-card {
+  position: relative;
+  background: var(--paper-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: clamp(20px, 3vw, 36px);
+  margin: 0 0 clamp(28px, 4vw, 40px);
+  box-shadow:
+    0 1px 0 rgba(255,255,255,0.6) inset,
+    0 20px 50px -28px rgba(21,19,15,0.18);
+  overflow: hidden;
+}
+
+:root[data-theme="dark"] .map-card {
+  background: rgba(255,255,255,0.02);
+  box-shadow:
+    0 1px 0 rgba(255,255,255,0.04) inset,
+    0 20px 50px -28px rgba(0,0,0,0.5);
+}
+
+.map-card svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.map-card .country {
+  fill: color-mix(in oklab, var(--ink) 6%, transparent);
+  stroke: var(--paper-soft);
+  stroke-width: 0.4;
+  transition: fill var(--dur-fast) var(--ease);
+}
+
+:root[data-theme="dark"] .map-card .country {
+  fill: rgba(236, 234, 227, 0.06);
+  stroke: var(--paper-soft);
+}
+
+.map-card .country.active {
+  fill: var(--accent);
+}
+
+:root[data-theme="dark"] .map-card .country.active {
+  fill: var(--accent);
+}
+
+.map-card .country:hover {
+  fill: color-mix(in oklab, var(--ink) 14%, transparent);
+}
+.map-card .country.active:hover,
+.map-card .country.active.hover-from-list,
+:root[data-theme="dark"] .map-card .country.active:hover,
+:root[data-theme="dark"] .map-card .country.active.hover-from-list {
+  fill: var(--accent-deep);
+}
+
+/* tooltip on hover */
+.map-tip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  white-space: nowrap;
+  transform: translate(-50%, -130%);
+  opacity: 0;
+  transition: opacity 120ms ease;
+  z-index: 2;
+}
+.map-tip.show { opacity: 1; }
+
+/* country leaderboard */
+.country-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 24px;
+  max-width: 36rem;
+}
+
+.country-list li {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  align-items: baseline;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.country-list .rank {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-4);
+  letter-spacing: 0.08em;
+}
+
+.country-list .country-name {
+  font-family: var(--font-body);
+  font-size: 17px;
+  color: var(--ink);
+  font-style: italic;
+}
+
+.country-list .count {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--ink-3);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-credit {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+.map-credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.map-credit a:hover { color: var(--accent); }
+
 /* ---------- responsive ---------- */
 @media (max-width: 720px) {
   main > ul { grid-template-columns: 1fr; }
